@@ -5,7 +5,7 @@ import { Server as SocketIOServer } from 'socket.io';
 import { io as createClient, type Socket as ClientSocket } from 'socket.io-client';
 import { RoomManager } from '@/server/roomManager';
 import { attachSocketHandlers } from '@/server/socketHandlers';
-import type { RoomState } from '@/types/booth';
+import type { PartnerCursor, RoomState } from '@/types/booth';
 
 interface TestHarness {
   url: string;
@@ -286,5 +286,179 @@ describe('attachSocketHandlers', () => {
     expect(rejoined.rejoined).toBe(true);
     expect(rejoined.countdown?.totalShots).toBe(4);
     expect((await countdownPromise).totalShots).toBe(4);
+  });
+
+  it('broadcasts room:update-profile live, includes city in editor:cursor, and validates custom sticker patches', async () => {
+    const h = await createHarness();
+    const host = await h.connect();
+    const guest = await h.connect();
+
+    const created = await emitAck<{ ok: boolean; room: RoomState }>(
+      host,
+      'room:create',
+      { name: 'Mina', city: 'Seoul' }
+    );
+    expect(created.ok).toBe(true);
+    expect(created.room.participants[0].city).toBe('Seoul');
+    const code = created.room.code;
+
+    const joined = await emitAck<{ ok: boolean; room: RoomState }>(
+      guest,
+      'room:join',
+      { code, name: 'Joon', city: 'NYC' }
+    );
+    expect(joined.ok).toBe(true);
+    expect(joined.room.participants[1].city).toBe('NYC');
+
+    // Live room:update-profile broadcasts updated room:state to partner
+    const partnerUpdate = new Promise<RoomState>((resolve) => {
+      guest.once('room:state', (state: RoomState) => resolve(state));
+    });
+    const profAck = await emitAck<{ ok: boolean; room: RoomState }>(
+      host,
+      'room:update-profile',
+      { code, name: 'Mina Kim', city: 'Busan' }
+    );
+    expect(profAck.ok).toBe(true);
+    const broadcasted = await partnerUpdate;
+    expect(broadcasted.participants[0]).toMatchObject({
+      name: 'Mina Kim',
+      city: 'Busan',
+    });
+
+    // editor:cursor includes participant city
+    const cursorPromise = new Promise<PartnerCursor>((resolve) => {
+      guest.once('editor:cursor', (c: PartnerCursor) => resolve(c));
+    });
+    host.emit('editor:cursor', { code, x: 0.4, y: 0.6, active: true });
+    const cursor = await cursorPromise;
+    expect(cursor).toMatchObject({
+      name: 'Mina Kim',
+      city: 'Busan',
+      x: 0.4,
+      y: 0.6,
+      active: true,
+    });
+
+    // Valid customSrc sticker relays to partner
+    const validCustom = 'data:image/webp;base64,UklGRh4AAABXRUJQ';
+    const patchedPromise = new Promise<{ editor: RoomState['editor'] }>((resolve) => {
+      guest.once('editor:patched', (evt: { editor: RoomState['editor'] }) => resolve(evt));
+    });
+    const addOk = await emitAck<{ ok: boolean }>(host, 'editor:patch', {
+      code,
+      patch: {
+        type: 'sticker-add',
+        sticker: {
+          id: 'cust-1',
+          stickerId: 'custom',
+          x: 0.5,
+          y: 0.5,
+          scale: 1.1,
+          rotation: 5,
+          customSrc: validCustom,
+          customAspect: 1.25,
+        },
+      },
+    });
+    expect(addOk.ok).toBe(true);
+    const relayed = await patchedPromise;
+    expect(relayed.editor.stickers[0]).toMatchObject({
+      id: 'cust-1',
+      customSrc: validCustom,
+      customAspect: 1.25,
+    });
+
+    // SVG customSrc sticker rejected
+    const svgReject = await emitAck<{ ok: boolean; error?: string }>(
+      host,
+      'editor:patch',
+      {
+        code,
+        patch: {
+          type: 'sticker-add',
+          sticker: {
+            id: 'cust-svg',
+            stickerId: 'custom',
+            x: 0.5,
+            y: 0.5,
+            scale: 1,
+            rotation: 0,
+            customSrc: 'data:image/svg+xml;base64,PHN2Zy8+',
+          },
+        },
+      }
+    );
+    expect(svgReject).toEqual({ ok: false, error: 'INVALID_PATCH' });
+
+    // Oversized (>160 KB) customSrc sticker rejected
+    const bigReject = await emitAck<{ ok: boolean; error?: string }>(
+      host,
+      'editor:patch',
+      {
+        code,
+        patch: {
+          type: 'sticker-add',
+          sticker: {
+            id: 'cust-big',
+            stickerId: 'custom',
+            x: 0.5,
+            y: 0.5,
+            scale: 1,
+            rotation: 0,
+            customSrc: `data:image/png;base64,${'A'.repeat(160_000)}`,
+          },
+        },
+      }
+    );
+    expect(bigReject).toEqual({ ok: false, error: 'INVALID_PATCH' });
+
+    // Out-of-range selection:toggle returns NOT_FOUND (not CUSTOM_STICKER_LIMIT)
+    const missingShotToggle = await emitAck<{ ok: boolean; error?: string }>(
+      host,
+      'selection:toggle',
+      { code, shotIndex: 99 }
+    );
+    expect(missingShotToggle).toEqual({ ok: false, error: 'NOT_FOUND' });
+
+    // Exceeding 20 custom stickers on editor:patch returns CUSTOM_STICKER_LIMIT
+    for (let i = 2; i <= 20; i++) {
+      const ok = await emitAck<{ ok: boolean }>(host, 'editor:patch', {
+        code,
+        patch: {
+          type: 'sticker-add',
+          sticker: {
+            id: `cust-${i}`,
+            stickerId: 'custom',
+            x: 0.5,
+            y: 0.5,
+            scale: 1,
+            rotation: 0,
+            customSrc: validCustom,
+          },
+        },
+      });
+      expect(ok.ok).toBe(true);
+    }
+    const overLimit = await emitAck<{ ok: boolean; error?: string }>(
+      host,
+      'editor:patch',
+      {
+        code,
+        patch: {
+          type: 'sticker-add',
+          sticker: {
+            id: 'cust-21',
+            stickerId: 'custom',
+            x: 0.5,
+            y: 0.5,
+            scale: 1,
+            rotation: 0,
+            customSrc: validCustom,
+          },
+        },
+      }
+    );
+    expect(overLimit).toEqual({ ok: false, error: 'CUSTOM_STICKER_LIMIT' });
   });
 });

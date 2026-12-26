@@ -32,7 +32,17 @@ import {
   IslandButton,
   Reveal,
 } from '@/components/ui/StudioPrimitives';
-import { captureFrameDataUrl, PreShutterBuffer } from '@/lib/camera';
+import {
+  captureFrameDataUrl,
+  drawSourceCover,
+  PreShutterBuffer,
+} from '@/lib/camera';
+import {
+  drawFaceProp,
+  getPoseGuideById,
+  getPoseGuideMarkup,
+  type FaceLandmarkerHandle,
+} from '@/lib/faceProps';
 import {
   getBoothStyleById,
   getFilterById,
@@ -55,6 +65,7 @@ import {
   type CapturedShot,
   type ChatMessage,
   type CountdownPlan,
+  type FacePropId,
   type FilterId,
   type Participant,
   type ReactionEvent,
@@ -71,6 +82,8 @@ export interface CaptureStageProps {
   remoteStream?: MediaStream | null;
   mirror?: boolean;
   segmenter?: SelfieSegmenterHandle | null;
+  faceProp?: FacePropId;
+  faceLandmarker?: FaceLandmarkerHandle | null;
   // Duo state & handlers
   me?: Participant | null;
   partner?: Participant | null;
@@ -447,6 +460,8 @@ function CameraCaptureStage({
   remoteStream,
   mirror = true,
   segmenter,
+  faceProp = 'none',
+  faceLandmarker = null,
   me,
   partner,
   clockOffsetMs = 0,
@@ -464,7 +479,7 @@ function CameraCaptureStage({
 }: CaptureStageProps) {
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
-  const segmentedCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const liveCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const preBufferRef = useRef<PreShutterBuffer | null>(null);
   const clockOffsetRef = useRef(clockOffsetMs);
   clockOffsetRef.current = clockOffsetMs;
@@ -500,6 +515,14 @@ function CameraCaptureStage({
     () => getSplitSceneById(settings.splitScene),
     [settings.splitScene]
   );
+  const poseGuideDef = useMemo(
+    () => getPoseGuideById(settings.poseGuide),
+    [settings.poseGuide]
+  );
+  const poseGuideMarkup = useMemo(
+    () => getPoseGuideMarkup(settings.poseGuide),
+    [settings.poseGuide]
+  );
 
   const mySeat: 0 | 1 = mode === 'duo' ? (me?.seat ?? 0) : 0;
   const useSegmentedCanvas =
@@ -507,6 +530,11 @@ function CameraCaptureStage({
     settings.useAiBg &&
     settings.splitScene !== 'none' &&
     Boolean(segmenter);
+
+  const useFacePropCanvas =
+    Boolean(localStream) && faceProp !== 'none' && Boolean(faceLandmarker);
+
+  const useLiveCanvas = useSegmentedCanvas || useFacePropCanvas;
 
   // Unmount velvet curtain after opening animation completes
   useEffect(() => {
@@ -524,7 +552,7 @@ function CameraCaptureStage({
     if (localStream) {
       video.play().catch(() => {});
     }
-  }, [localStream, useSegmentedCanvas, mySeat]);
+  }, [localStream, useLiveCanvas, mySeat]);
 
   // Attach remote camera stream in Duo mode
   useEffect(() => {
@@ -538,13 +566,13 @@ function CameraCaptureStage({
     }
   }, [remoteStream, mySeat]);
 
-  // Render segmented AI virtual scene onto live canvas
+  // Unified live canvas composition for AI virtual scene and/or AR face props
   useEffect(() => {
-    if (!useSegmentedCanvas || !segmenter) return;
+    if (!useLiveCanvas) return;
     let rafId = 0;
     const render = () => {
       const video = localVideoRef.current;
-      const canvas = segmentedCanvasRef.current;
+      const canvas = liveCanvasRef.current;
       if (video && canvas && video.readyState >= 2) {
         const ctx = canvas.getContext('2d');
         if (ctx) {
@@ -554,14 +582,32 @@ function CameraCaptureStage({
             canvas.width = targetW;
             canvas.height = targetH;
           }
-          renderSegmentedScene(ctx, video, segmenter, {
-            width: targetW,
-            height: targetH,
-            mirror,
-            sceneId: settings.splitScene,
-            side: mode === 'solo' ? 'full' : mySeat === 0 ? 'left' : 'right',
-            timestampMs: performance.now(),
-          });
+          const ts = performance.now();
+          if (useSegmentedCanvas && segmenter) {
+            renderSegmentedScene(ctx, video, segmenter, {
+              width: targetW,
+              height: targetH,
+              mirror,
+              sceneId: settings.splitScene,
+              side: mode === 'solo' ? 'full' : mySeat === 0 ? 'left' : 'right',
+              timestampMs: ts,
+            });
+          } else {
+            drawSourceCover(ctx, video, targetW, targetH, mirror);
+          }
+
+          if (useFacePropCanvas && faceLandmarker) {
+            const faces = faceLandmarker.detectForVideo(video, ts);
+            if (faces && faces.length > 0) {
+              drawFaceProp(ctx, faceProp, faces, {
+                width: targetW,
+                height: targetH,
+                srcWidth: video.videoWidth,
+                srcHeight: video.videoHeight,
+                mirror,
+              });
+            }
+          }
         }
       }
       rafId = requestAnimationFrame(render);
@@ -569,8 +615,12 @@ function CameraCaptureStage({
     rafId = requestAnimationFrame(render);
     return () => cancelAnimationFrame(rafId);
   }, [
+    useLiveCanvas,
     useSegmentedCanvas,
+    useFacePropCanvas,
     segmenter,
+    faceLandmarker,
+    faceProp,
     mirror,
     settings.splitScene,
     mode,
@@ -598,19 +648,19 @@ function CameraCaptureStage({
     }
   }, [chatOpen, messages.length]);
 
-  // Helper: capture current frame from active source (segmented canvas or raw video)
+  // Helper: capture current frame from active source (live canvas or raw video)
   const captureCurrentSource = useCallback((): {
     dataUrl: string;
     liveFrames: string[];
   } | null => {
     const source: HTMLCanvasElement | HTMLVideoElement | null =
-      useSegmentedCanvas && segmentedCanvasRef.current
-        ? segmentedCanvasRef.current
+      useLiveCanvas && liveCanvasRef.current
+        ? liveCanvasRef.current
         : localVideoRef.current;
     if (!source) return null;
 
-    // Segmented canvas already applied mirror during renderSegmentedScene
-    const shouldMirror = useSegmentedCanvas ? false : mirror;
+    // Live canvas already applied mirror during renderSegmentedScene / drawSourceCover
+    const shouldMirror = useLiveCanvas ? false : mirror;
     const width = mode === 'duo' ? 720 : 1200;
     const height = mode === 'duo' ? 960 : 900;
 
@@ -623,20 +673,20 @@ function CameraCaptureStage({
     const liveFrames = preBufferRef.current?.snapshot() ?? [];
     preBufferRef.current?.clear();
     return { dataUrl, liveFrames };
-  }, [useSegmentedCanvas, mirror, mode]);
+  }, [useLiveCanvas, mirror, mode]);
 
   const pushPreShutterFrame = useCallback(() => {
     const source: HTMLCanvasElement | HTMLVideoElement | null =
-      useSegmentedCanvas && segmentedCanvasRef.current
-        ? segmentedCanvasRef.current
+      useLiveCanvas && liveCanvasRef.current
+        ? liveCanvasRef.current
         : localVideoRef.current;
     if (!source) return;
     if (!preBufferRef.current) {
       preBufferRef.current = new PreShutterBuffer(8);
     }
-    const shouldMirror = useSegmentedCanvas ? false : mirror;
+    const shouldMirror = useLiveCanvas ? false : mirror;
     preBufferRef.current.push(source, shouldMirror);
-  }, [useSegmentedCanvas, mirror]);
+  }, [useLiveCanvas, mirror]);
 
   const triggerShutterFlash = useCallback(() => {
     playShutter();
@@ -844,7 +894,7 @@ function CameraCaptureStage({
         playsInline
         muted
         className={`h-full w-full object-cover ${
-          useSegmentedCanvas
+          useLiveCanvas
             ? 'pointer-events-none absolute inset-0 opacity-0'
             : 'opacity-100'
         }`}
@@ -854,9 +904,9 @@ function CameraCaptureStage({
         }}
       />
 
-      {useSegmentedCanvas && (
+      {useLiveCanvas && (
         <canvas
-          ref={segmentedCanvasRef}
+          ref={liveCanvasRef}
           className="h-full w-full object-cover"
           style={{ filter: activeFilter.cssFilter }}
         />
@@ -1020,6 +1070,51 @@ function CameraCaptureStage({
               </div>
             ) : (
               renderLocalCamera()
+            )}
+
+            {/* Non-Captured Champagne-Brass SVG Pose Guide Overlay */}
+            {poseGuideMarkup && !developing && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0"
+              >
+                <svg
+                  viewBox={poseGuideMarkup.viewBox}
+                  preserveAspectRatio="xMidYMid meet"
+                  className="h-full w-full"
+                >
+                  {poseGuideMarkup.paths.map((p, idx) => (
+                    <path
+                      key={idx}
+                      d={p.d}
+                      fill="none"
+                      stroke="rgba(198, 155, 82, 0.72)"
+                      strokeWidth={p.strokeWidth ?? 1.2}
+                      strokeOpacity={p.opacity ?? 0.85}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeDasharray={p.dashed ? '3 2.2' : undefined}
+                    />
+                  ))}
+                  {poseGuideMarkup.circles.map((c, idx) => (
+                    <circle
+                      key={idx}
+                      cx={c.cx}
+                      cy={c.cy}
+                      r={c.r}
+                      fill={c.filled ? 'rgba(198, 155, 82, 0.72)' : 'none'}
+                      stroke={c.filled ? 'none' : 'rgba(198, 155, 82, 0.72)'}
+                      strokeWidth={1.1}
+                      strokeDasharray={c.dashed ? '2.5 2' : undefined}
+                      opacity={c.opacity ?? 0.85}
+                    />
+                  ))}
+                </svg>
+
+                <div className="absolute top-4 right-4 max-w-[48%] truncate rounded-full bg-darkroom/85 px-3 py-1 font-mono text-[10px] tracking-[0.12em] text-brass uppercase ring-1 ring-brass/35">
+                  {poseGuideDef.name}
+                </div>
+              </div>
             )}
 
             {/* Fine champagne-brass viewfinder corner reticles */}

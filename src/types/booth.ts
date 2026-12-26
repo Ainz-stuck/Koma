@@ -1,6 +1,12 @@
 export type BoothStyleId = 'classic' | 'velvet' | 'k-trend' | 'meme' | 'upload';
 
-export type LayoutId = 'strip-1x4' | 'grid-2x2' | 'strip-1x3' | 'polaroid-1x1';
+export type LayoutId =
+  | 'strip-1x4'
+  | 'grid-2x2'
+  | 'strip-1x3'
+  | 'polaroid-1x1'
+  | 'newspaper-front'
+  | 'magazine-cover';
 
 export type FilterId =
   | 'original'
@@ -20,7 +26,27 @@ export type FrameThemeId =
   | 'pastel-clouds'
   | 'velvet-gold'
   | 'y2k-chrome'
-  | 'polaroid-paper';
+  | 'polaroid-paper'
+  | 'thermal-receipt'
+  | 'cherry-blossom'
+  | 'pressed-botanical';
+
+export type FacePropId =
+  | 'none'
+  | 'heart-shades'
+  | 'vintage-tortoise'
+  | 'satin-bow'
+  | 'cat-ears'
+  | 'rosy-freckles'
+  | 'sparkle-halo'
+  | 'pixel-shades';
+
+export type PoseGuideId =
+  | 'none'
+  | 'half-heart'
+  | 'pinky-promise'
+  | 'cheers'
+  | 'back-to-back';
 
 export type SplitSceneId =
   | 'none'
@@ -60,6 +86,10 @@ export interface StickerInstance {
   scale: number;
   /** Rotation in degrees */
   rotation: number;
+  /** Optional raster data URL for custom uploaded stickers */
+  customSrc?: string;
+  /** Optional width/height aspect ratio (0.25..4) for custom stickers */
+  customAspect?: number;
 }
 
 export interface DoodleStroke {
@@ -83,6 +113,10 @@ export interface EditorState {
   showDate: boolean;
   dateText: string;
   captionFont: CaptionFontId;
+  pressMasthead?: string;
+  pressHeadline?: string;
+  pressDateline?: string;
+  pressSubline?: string;
 }
 
 export type EditorPatch =
@@ -96,6 +130,10 @@ export type EditorPatch =
       showDate?: boolean;
       dateText?: string;
       captionFont?: CaptionFontId;
+      pressMasthead?: string;
+      pressHeadline?: string;
+      pressDateline?: string;
+      pressSubline?: string;
     }
   | { type: 'sticker-add'; sticker: StickerInstance }
   | {
@@ -112,6 +150,7 @@ export type EditorPatch =
 export interface Participant {
   id: string;
   name: string;
+  city?: string;
   seat: 0 | 1;
   ready: boolean;
   connected: boolean;
@@ -125,6 +164,7 @@ export interface BoothSettings {
   posePrompts: boolean;
   splitScene: SplitSceneId;
   useAiBg: boolean;
+  poseGuide: PoseGuideId;
 }
 
 export interface ChatMessage {
@@ -147,6 +187,7 @@ export interface ReactionEvent {
 export interface PartnerCursor {
   senderId: string;
   name: string;
+  city?: string;
   seat: 0 | 1;
   /** Normalized cursor coordinate in 0..1 */
   x: number;
@@ -205,8 +246,10 @@ export function getRequiredShotCount(layout: LayoutId): number {
     case 'grid-2x2':
       return 4;
     case 'strip-1x3':
+    case 'newspaper-front':
       return 3;
     case 'polaroid-1x1':
+    case 'magazine-cover':
       return 1;
   }
 }
@@ -240,18 +283,37 @@ export function createDefaultBoothSettings(
     posePrompts: true,
     splitScene: 'none',
     useAiBg: false,
+    poseGuide: 'none',
     ...overrides,
   };
 }
 
+const CUSTOM_STICKER_SRC_RE = /^data:image\/(?:png|webp|jpeg);base64,/i;
+const MAX_CUSTOM_STICKER_SRC_LEN = 160_000;
+
 function sanitizeSticker(sticker: StickerInstance): StickerInstance {
-  return {
-    ...sticker,
+  const out: StickerInstance = {
+    id: sticker.id,
+    stickerId: sticker.stickerId,
     x: clamp(sticker.x, 0, 1),
     y: clamp(sticker.y, 0, 1),
     scale: clamp(sticker.scale, 0.2, 4),
     rotation: Number.isFinite(sticker.rotation) ? sticker.rotation : 0,
   };
+  if (
+    typeof sticker.customSrc === 'string' &&
+    sticker.customSrc.length <= MAX_CUSTOM_STICKER_SRC_LEN &&
+    CUSTOM_STICKER_SRC_RE.test(sticker.customSrc)
+  ) {
+    out.customSrc = sticker.customSrc;
+  }
+  if (
+    typeof sticker.customAspect === 'number' &&
+    Number.isFinite(sticker.customAspect)
+  ) {
+    out.customAspect = clamp(sticker.customAspect, 0.25, 4);
+  }
+  return out;
 }
 
 function sanitizeStroke(stroke: DoodleStroke): DoodleStroke {
@@ -300,6 +362,22 @@ export function applyEditorPatch(
             : state.dateText,
         captionFont:
           patch.captionFont !== undefined ? patch.captionFont : state.captionFont,
+        pressMasthead:
+          patch.pressMasthead !== undefined
+            ? patch.pressMasthead.slice(0, 48)
+            : state.pressMasthead,
+        pressHeadline:
+          patch.pressHeadline !== undefined
+            ? patch.pressHeadline.slice(0, 80)
+            : state.pressHeadline,
+        pressDateline:
+          patch.pressDateline !== undefined
+            ? patch.pressDateline.slice(0, 64)
+            : state.pressDateline,
+        pressSubline:
+          patch.pressSubline !== undefined
+            ? patch.pressSubline.slice(0, 96)
+            : state.pressSubline,
       };
 
     case 'sticker-add': {
@@ -361,6 +439,22 @@ export function applyEditorPatch(
         customFrameColor:
           typeof patch.state.customFrameColor === 'string'
             ? patch.state.customFrameColor.slice(0, 32)
+            : undefined,
+        pressMasthead:
+          typeof patch.state.pressMasthead === 'string'
+            ? patch.state.pressMasthead.slice(0, 48)
+            : undefined,
+        pressHeadline:
+          typeof patch.state.pressHeadline === 'string'
+            ? patch.state.pressHeadline.slice(0, 80)
+            : undefined,
+        pressDateline:
+          typeof patch.state.pressDateline === 'string'
+            ? patch.state.pressDateline.slice(0, 64)
+            : undefined,
+        pressSubline:
+          typeof patch.state.pressSubline === 'string'
+            ? patch.state.pressSubline.slice(0, 96)
             : undefined,
         stickers: patch.state.stickers.map(sanitizeSticker),
         doodles: patch.state.doodles.map(sanitizeStroke),

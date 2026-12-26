@@ -171,7 +171,10 @@ export type FramePattern =
   | 'clouds'
   | 'velvet-gold'
   | 'chrome'
-  | 'polaroid';
+  | 'polaroid'
+  | 'receipt'
+  | 'blossom'
+  | 'botanical';
 
 export interface FrameThemeDef {
   id: FrameThemeId;
@@ -255,6 +258,33 @@ export const FRAME_THEMES: FrameThemeDef[] = [
     mutedTextColor: '#7B7268',
     borderColor: '#DFD7C8',
     pattern: 'polaroid',
+  },
+  {
+    id: 'thermal-receipt',
+    name: 'Thermal Receipt',
+    bg: '#F8F6F1',
+    textColor: '#1B1917',
+    mutedTextColor: '#6A655E',
+    borderColor: '#D4CFC5',
+    pattern: 'receipt',
+  },
+  {
+    id: 'cherry-blossom',
+    name: 'Cherry Blossom',
+    bg: '#FDF3F5',
+    textColor: '#4A2330',
+    mutedTextColor: '#916070',
+    borderColor: '#F0C7D2',
+    pattern: 'blossom',
+  },
+  {
+    id: 'pressed-botanical',
+    name: 'Pressed Botanical',
+    bg: '#F4F2EC',
+    textColor: '#253328',
+    mutedTextColor: '#667569',
+    borderColor: '#D4D9CF',
+    pattern: 'botanical',
   },
 ];
 
@@ -593,6 +623,427 @@ export function drawFrameBackground(
       ctx.strokeStyle = 'rgba(150, 136, 118, 0.35)';
       ctx.lineWidth = Math.max(2, u * 0.003);
       ctx.strokeRect(1, 1, width - 2, height - 2);
+      break;
+    }
+
+    case 'receipt': {
+      // Subtle thermal paper roll sheen (gentle horizontal curl shading + vertical fade)
+      const curlGrad = ctx.createLinearGradient(0, 0, width, 0);
+      curlGrad.addColorStop(0, 'rgba(130, 122, 110, 0.09)');
+      curlGrad.addColorStop(0.08, 'rgba(255, 255, 255, 0.08)');
+      curlGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.04)');
+      curlGrad.addColorStop(0.92, 'rgba(255, 255, 255, 0.08)');
+      curlGrad.addColorStop(1, 'rgba(130, 122, 110, 0.09)');
+      ctx.fillStyle = curlGrad;
+      ctx.fillRect(0, 0, width, height);
+
+      const vertGrad = ctx.createLinearGradient(0, 0, 0, height);
+      vertGrad.addColorStop(0, 'rgba(255, 255, 255, 0.14)');
+      vertGrad.addColorStop(0.5, 'rgba(0, 0, 0, 0)');
+      vertGrad.addColorStop(1, 'rgba(120, 112, 100, 0.08)');
+      ctx.fillStyle = vertGrad;
+      ctx.fillRect(0, 0, width, height);
+
+      // Crisp serrated zigzag tear edges at top and bottom
+      const toothH = Math.max(5, Math.min(14, u * 0.009));
+      const toothW = Math.max(10, Math.min(26, u * 0.018));
+      const teeth = Math.max(12, Math.ceil(width / toothW));
+      const stepW = width / teeth;
+
+      // Top notched cutouts
+      ctx.fillStyle = 'rgba(27, 25, 23, 0.08)';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      for (let i = 0; i < teeth; i++) {
+        ctx.lineTo(i * stepW + stepW * 0.5, toothH);
+        ctx.lineTo((i + 1) * stepW, 0);
+      }
+      ctx.lineTo(width, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = theme.borderColor;
+      ctx.lineWidth = Math.max(1.2, u * 0.0014);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      for (let i = 0; i < teeth; i++) {
+        ctx.lineTo(i * stepW + stepW * 0.5, toothH);
+        ctx.lineTo((i + 1) * stepW, 0);
+      }
+      ctx.stroke();
+
+      // Bottom notched cutouts
+      ctx.fillStyle = 'rgba(27, 25, 23, 0.08)';
+      ctx.beginPath();
+      ctx.moveTo(0, height);
+      for (let i = 0; i < teeth; i++) {
+        ctx.lineTo(i * stepW + stepW * 0.5, height - toothH);
+        ctx.lineTo((i + 1) * stepW, height);
+      }
+      ctx.lineTo(width, height);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = theme.borderColor;
+      ctx.beginPath();
+      ctx.moveTo(0, height);
+      for (let i = 0; i < teeth; i++) {
+        ctx.lineTo(i * stepW + stepW * 0.5, height - toothH);
+        ctx.lineTo((i + 1) * stepW, height);
+      }
+      ctx.stroke();
+
+      // Subtle KOMA AUTOMAT · RECEIPT monospace header stamp + dotted rule
+      const marginX = Math.max(24, u * 0.055);
+      const stampFontSize = Math.max(9, Math.min(20, Math.round(u * 0.0145)));
+      const stampY = toothH + Math.max(14, Math.min(28, u * 0.02));
+      ctx.save();
+      ctx.fillStyle = 'rgba(27, 25, 23, 0.58)';
+      ctx.font = `600 ${stampFontSize}px ui-monospace, SFMono-Regular, monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('KOMA AUTOMAT · RECEIPT', width / 2, stampY, width - marginX * 2);
+
+      // Top dotted horizontal rule
+      const topRuleY = stampY + Math.max(11, Math.min(20, u * 0.014));
+      ctx.strokeStyle = 'rgba(27, 25, 23, 0.28)';
+      ctx.lineWidth = Math.max(1.2, u * 0.0014);
+      ctx.setLineDash([Math.max(3, u * 0.004), Math.max(4, u * 0.0055)]);
+      ctx.beginPath();
+      ctx.moveTo(marginX, topRuleY);
+      ctx.lineTo(width - marginX, topRuleY);
+      ctx.stroke();
+
+      // Bottom dotted rule + crisp thermal barcode near bottom margin
+      const barH = Math.max(14, Math.min(28, Math.round(u * 0.02)));
+      const barBottom = height - toothH - Math.max(6, Math.min(12, u * 0.008));
+      const barTop = barBottom - barH;
+      const botRuleY = barTop - Math.max(8, Math.min(14, u * 0.009));
+
+      ctx.beginPath();
+      ctx.moveTo(marginX, botRuleY);
+      ctx.lineTo(width - marginX, botRuleY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Deterministic POS thermal barcode pattern
+      const barWeights = [
+        2, 1, 1, 2, 3, 1, 1, 2, 1, 3, 1, 1, 2, 1, 2, 2, 1, 1, 3, 1, 2, 1, 1, 2,
+        1, 2, 3, 1, 1, 2, 1, 1, 2, 2, 1, 3, 1, 1, 2, 1, 2, 1, 1, 2, 2, 1, 1, 2,
+      ];
+      const totalUnits = barWeights.reduce((acc, w) => acc + w, 0);
+      const barcodeW = Math.min(width - marginX * 2, width * 0.42);
+      const unitW = barcodeW / totalUnits;
+      let bx = (width - barcodeW) / 2;
+      ctx.fillStyle = 'rgba(27, 25, 23, 0.78)';
+      for (let i = 0; i < barWeights.length; i++) {
+        const w = barWeights[i] * unitW;
+        if (i % 2 === 0) {
+          ctx.fillRect(bx, barTop, Math.max(1, w), barH);
+        }
+        bx += w;
+      }
+      ctx.restore();
+      break;
+    }
+
+    case 'blossom': {
+      // Soft sakura blush radial glow
+      const wash = ctx.createLinearGradient(0, 0, width, height);
+      if (customColor) {
+        wash.addColorStop(0, customColor);
+        wash.addColorStop(1, '#FCE7EE');
+      } else {
+        wash.addColorStop(0, '#FFF7F9');
+        wash.addColorStop(0.5, '#FDF1F4');
+        wash.addColorStop(1, '#FAE3EA');
+      }
+      ctx.fillStyle = wash;
+      ctx.fillRect(0, 0, width, height);
+
+      const glowA = ctx.createRadialGradient(
+        width * 0.12,
+        height * 0.08,
+        u * 0.02,
+        width * 0.12,
+        height * 0.08,
+        u * 0.55
+      );
+      glowA.addColorStop(0, 'rgba(247, 192, 210, 0.34)');
+      glowA.addColorStop(1, 'rgba(247, 192, 210, 0)');
+      ctx.fillStyle = glowA;
+      ctx.fillRect(0, 0, width, height);
+
+      const glowB = ctx.createRadialGradient(
+        width * 0.88,
+        height * 0.92,
+        u * 0.02,
+        width * 0.88,
+        height * 0.92,
+        u * 0.58
+      );
+      glowB.addColorStop(0, 'rgba(243, 182, 204, 0.36)');
+      glowB.addColorStop(1, 'rgba(243, 182, 204, 0)');
+      ctx.fillStyle = glowB;
+      ctx.fillRect(0, 0, width, height);
+
+      // Delicate hairline blush border
+      const inset = Math.max(10, u * 0.015);
+      ctx.strokeStyle = 'rgba(229, 166, 187, 0.55)';
+      ctx.lineWidth = Math.max(1.5, u * 0.002);
+      ctx.strokeRect(inset, inset, width - inset * 2, height - inset * 2);
+
+      // Helper to paint a delicate 5-petal notched sakura blossom + champagne-gold stamens
+      const drawSakura = (cx: number, cy: number, r: number, rot: number, alpha: number) => {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(rot);
+        ctx.globalAlpha = alpha;
+
+        for (let p = 0; p < 5; p++) {
+          ctx.save();
+          ctx.rotate((p * Math.PI * 2) / 5);
+          const pGrad = ctx.createLinearGradient(0, 0, 0, -r);
+          pGrad.addColorStop(0, '#F29FB8');
+          pGrad.addColorStop(0.45, '#F9CCD9');
+          pGrad.addColorStop(1, '#FFF5F8');
+          ctx.fillStyle = pGrad;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.bezierCurveTo(-r * 0.48, -r * 0.22, -r * 0.44, -r * 0.82, -r * 0.12, -r * 0.96);
+          ctx.lineTo(0, -r * 0.82);
+          ctx.lineTo(r * 0.12, -r * 0.96);
+          ctx.bezierCurveTo(r * 0.44, -r * 0.82, r * 0.48, -r * 0.22, 0, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(214, 132, 160, 0.32)';
+          ctx.lineWidth = Math.max(0.8, r * 0.03);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Champagne-gold center & delicate stamen dots
+        ctx.fillStyle = '#D9B166';
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.11, 0, Math.PI * 2);
+        ctx.fill();
+
+        for (let s = 0; s < 6; s++) {
+          const a = (s * Math.PI * 2) / 6 + 0.3;
+          const sx = Math.cos(a) * r * 0.26;
+          const sy = Math.sin(a) * r * 0.26;
+          ctx.strokeStyle = 'rgba(196, 152, 82, 0.65)';
+          ctx.lineWidth = Math.max(0.7, r * 0.025);
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(sx, sy);
+          ctx.stroke();
+
+          ctx.fillStyle = '#E5C27A';
+          ctx.beginPath();
+          ctx.arc(sx, sy, Math.max(1.2, r * 0.055), 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.restore();
+      };
+
+      const drawLoosePetal = (cx: number, cy: number, r: number, rot: number, alpha: number) => {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(rot);
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = '#F7BACD';
+        ctx.beginPath();
+        ctx.moveTo(0, r * 0.5);
+        ctx.bezierCurveTo(-r * 0.55, r * 0.1, -r * 0.45, -r * 0.6, -r * 0.1, -r * 0.72);
+        ctx.lineTo(0, -r * 0.55);
+        ctx.lineTo(r * 0.1, -r * 0.72);
+        ctx.bezierCurveTo(r * 0.45, -r * 0.6, r * 0.55, r * 0.1, 0, r * 0.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      };
+
+      // Blossoms placed delicately around the outer margins
+      const blossoms: Array<[number, number, number, number, number]> = [
+        [0.055, 0.032, 0.034, 0.25, 0.92],
+        [0.945, 0.045, 0.03, -0.4, 0.88],
+        [0.042, 0.27, 0.026, 0.8, 0.84],
+        [0.958, 0.36, 0.028, -0.7, 0.85],
+        [0.045, 0.62, 0.029, 0.35, 0.86],
+        [0.955, 0.71, 0.026, -0.2, 0.84],
+        [0.08, 0.955, 0.036, 0.5, 0.92],
+        [0.92, 0.945, 0.034, -0.55, 0.9],
+      ];
+      for (const [nx, ny, nr, rot, alpha] of blossoms) {
+        drawSakura(width * nx, height * ny, u * nr, rot, alpha);
+      }
+
+      // Drifting single petals & champagne-gold pollen flecks along margins
+      const petals: Array<[number, number, number, number, number]> = [
+        [0.24, 0.018, 0.018, 0.9, 0.72],
+        [0.74, 0.02, 0.016, -0.6, 0.68],
+        [0.03, 0.14, 0.015, 1.3, 0.68],
+        [0.97, 0.21, 0.017, -1.1, 0.72],
+        [0.032, 0.46, 0.016, 0.6, 0.65],
+        [0.968, 0.54, 0.015, -0.8, 0.65],
+        [0.035, 0.81, 0.018, 1.1, 0.74],
+        [0.965, 0.84, 0.016, -0.4, 0.7],
+        [0.19, 0.97, 0.017, 0.5, 0.72],
+        [0.82, 0.972, 0.016, -0.9, 0.7],
+      ];
+      for (const [nx, ny, nr, rot, alpha] of petals) {
+        drawLoosePetal(width * nx, height * ny, u * nr, rot, alpha);
+      }
+
+      ctx.fillStyle = 'rgba(217, 177, 102, 0.68)';
+      const goldDots: Array<[number, number, number]> = [
+        [0.14, 0.022, 0.0045],
+        [0.86, 0.025, 0.004],
+        [0.028, 0.35, 0.004],
+        [0.972, 0.44, 0.0045],
+        [0.03, 0.73, 0.004],
+        [0.97, 0.63, 0.004],
+        [0.15, 0.935, 0.0045],
+        [0.85, 0.932, 0.0045],
+      ];
+      for (const [nx, ny, nr] of goldDots) {
+        ctx.beginPath();
+        ctx.arc(width * nx, height * ny, Math.max(1.5, u * nr), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      break;
+    }
+
+    case 'botanical': {
+      // Soft cotton deckle paper texture
+      const paper = ctx.createLinearGradient(0, 0, width, height);
+      if (customColor) {
+        paper.addColorStop(0, customColor);
+        paper.addColorStop(1, '#ECEAE1');
+      } else {
+        paper.addColorStop(0, '#F7F5EF');
+        paper.addColorStop(0.5, '#F3F1EA');
+        paper.addColorStop(1, '#EAE7DD');
+      }
+      ctx.fillStyle = paper;
+      ctx.fillRect(0, 0, width, height);
+
+      // Deterministic cotton fiber flecks
+      let seed = 8831;
+      const rand = () => {
+        seed = (seed * 16807) % 2147483647;
+        return (seed - 1) / 2147483646;
+      };
+      ctx.fillStyle = 'rgba(84, 98, 82, 0.065)';
+      const fleckCount = Math.min(320, Math.round((width * height) / 11000));
+      for (let i = 0; i < fleckCount; i++) {
+        const fx = rand() * width;
+        const fy = rand() * height;
+        const fw = 0.8 + rand() * 2.2;
+        const fh = 0.6 + rand() * 1.4;
+        ctx.fillRect(fx, fy, fw, fh);
+      }
+
+      // Subtle deckle hairline border
+      const inset = Math.max(12, u * 0.017);
+      ctx.strokeStyle = 'rgba(122, 138, 120, 0.42)';
+      ctx.lineWidth = Math.max(1.4, u * 0.0018);
+      ctx.strokeRect(inset, inset, width - inset * 2, height - inset * 2);
+
+      // Helper to paint a delicate pressed eucalyptus sprig curving along margins
+      const drawEucalyptusSprig = (
+        startX: number,
+        startY: number,
+        len: number,
+        angle: number,
+        curve: number,
+        leafCount: number
+      ) => {
+        ctx.save();
+        ctx.translate(startX, startY);
+        ctx.rotate(angle);
+
+        const cpX = len * 0.5;
+        const cpY = curve;
+        const endX = len;
+        const endY = 0;
+
+        // Tapered stem
+        ctx.strokeStyle = 'rgba(72, 95, 76, 0.58)';
+        ctx.lineWidth = Math.max(1.4, u * 0.0022);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(cpX, cpY, endX, endY);
+        ctx.stroke();
+
+        // Paired opposite oval eucalyptus leaves along the quadratic stem
+        for (let i = 1; i <= leafCount; i++) {
+          const t = i / (leafCount + 0.6);
+          const mt = 1 - t;
+          const px = mt * mt * 0 + 2 * mt * t * cpX + t * t * endX;
+          const py = mt * mt * 0 + 2 * mt * t * cpY + t * t * endY;
+          const dx = 2 * mt * (cpX - 0) + 2 * t * (endX - cpX);
+          const dy = 2 * mt * (cpY - 0) + 2 * t * (endY - cpY);
+          const tangent = Math.atan2(dy, dx);
+
+          const sizeFactor = 1 - t * 0.38;
+          const leafRx = Math.max(4, u * 0.017 * sizeFactor);
+          const leafRy = leafRx * 0.68;
+
+          for (const side of [-1, 1]) {
+            ctx.save();
+            ctx.translate(px, py);
+            ctx.rotate(tangent + side * 0.92);
+            ctx.translate(leafRx * 0.95, 0);
+
+            // Soft pressed eucalyptus wash
+            ctx.fillStyle =
+              (i + (side > 0 ? 1 : 0)) % 2 === 0
+                ? 'rgba(116, 141, 118, 0.36)'
+                : 'rgba(84, 110, 88, 0.28)';
+            ctx.beginPath();
+            ctx.ellipse(0, 0, leafRx, leafRy, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = 'rgba(60, 82, 65, 0.48)';
+            ctx.lineWidth = Math.max(0.8, u * 0.0012);
+            ctx.stroke();
+
+            // Delicate central leaf midrib vein
+            ctx.beginPath();
+            ctx.moveTo(-leafRx * 0.75, 0);
+            ctx.lineTo(leafRx * 0.72, 0);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+
+        // Terminal tip leaf
+        ctx.save();
+        ctx.translate(endX, endY);
+        const tipRx = Math.max(3.5, u * 0.012);
+        ctx.fillStyle = 'rgba(116, 141, 118, 0.38)';
+        ctx.beginPath();
+        ctx.ellipse(tipRx * 0.8, 0, tipRx, tipRx * 0.65, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(60, 82, 65, 0.45)';
+        ctx.lineWidth = Math.max(0.8, u * 0.0011);
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.restore();
+      };
+
+      // Curving pressed eucalyptus stems framed cleanly along top, side, and bottom margins
+      drawEucalyptusSprig(width * 0.02, height * 0.028, u * 0.24, 0.14, u * 0.028, 5);
+      drawEucalyptusSprig(width * 0.98, height * 0.032, u * 0.22, Math.PI - 0.16, -u * 0.026, 5);
+      drawEucalyptusSprig(width * 0.024, height * 0.34, u * 0.2, Math.PI / 2 - 0.06, -u * 0.02, 4);
+      drawEucalyptusSprig(width * 0.976, height * 0.56, u * 0.21, Math.PI / 2 + 0.06, u * 0.022, 4);
+      drawEucalyptusSprig(width * 0.025, height * 0.968, u * 0.26, -0.15, -u * 0.03, 6);
+      drawEucalyptusSprig(width * 0.975, height * 0.962, u * 0.25, Math.PI + 0.14, u * 0.028, 6);
       break;
     }
   }

@@ -18,6 +18,8 @@ const VALID_LAYOUTS = new Set<LayoutId>([
   'grid-2x2',
   'strip-1x3',
   'polaroid-1x1',
+  'newspaper-front',
+  'magazine-cover',
 ]);
 const VALID_MODES = new Set<ShareMode>(['solo', 'duo', 'upload']);
 

@@ -35,9 +35,15 @@ export interface UseDuoRoomReturn {
   messages: ChatMessage[];
   createRoom: (
     name?: string,
-    settings?: Partial<BoothSettings>
+    settings?: Partial<BoothSettings>,
+    city?: string
   ) => Promise<RoomState | null>;
-  joinRoom: (code: string, name?: string) => Promise<RoomState | null>;
+  joinRoom: (
+    code: string,
+    name?: string,
+    city?: string
+  ) => Promise<RoomState | null>;
+  updateProfile: (profile: { name?: string; city?: string }) => void;
   updateSettings: (settings: Partial<BoothSettings>) => void;
   swapSeats: () => void;
   setReady: (ready: boolean) => void;
@@ -138,6 +144,7 @@ export function useDuoRoom(): UseDuoRoomReturn {
   const participantIdRef = useRef<string | null>(null);
   const activeCodeRef = useRef<string | null>(null);
   const activeNameRef = useRef<string | undefined>(undefined);
+  const activeCityRef = useRef<string | undefined>(undefined);
 
   // WebRTC state refs (polite-peer pattern: seat === 1 is polite)
   const pcRef = useRef<RTCPeerConnection | null>(null);
@@ -403,6 +410,7 @@ export function useDuoRoom(): UseDuoRoomReturn {
             code: activeCodeRef.current,
             participantId: storedId,
             name: activeNameRef.current,
+            city: activeCityRef.current,
           },
           (ack: {
             ok?: boolean;
@@ -584,7 +592,8 @@ export function useDuoRoom(): UseDuoRoomReturn {
   const createRoom = useCallback(
     async (
       name?: string,
-      settings?: Partial<BoothSettings>
+      settings?: Partial<BoothSettings>,
+      city?: string
     ): Promise<RoomState | null> => {
       const socket = socketRef.current;
       if (!socket) return null;
@@ -597,11 +606,12 @@ export function useDuoRoom(): UseDuoRoomReturn {
       }
 
       activeNameRef.current = name;
+      activeCityRef.current = city;
 
       return new Promise((resolve) => {
         socket.emit(
           'room:create',
-          { name, settings },
+          { name, city, settings },
           (ack: {
             ok?: boolean;
             room?: RoomState;
@@ -636,7 +646,11 @@ export function useDuoRoom(): UseDuoRoomReturn {
   );
 
   const joinRoom = useCallback(
-    async (code: string, name?: string): Promise<RoomState | null> => {
+    async (
+      code: string,
+      name?: string,
+      city?: string
+    ): Promise<RoomState | null> => {
       const socket = socketRef.current;
       if (!socket) return null;
 
@@ -650,11 +664,12 @@ export function useDuoRoom(): UseDuoRoomReturn {
 
       const storedParticipantId = readStoredParticipantId(normalized);
       activeNameRef.current = name;
+      activeCityRef.current = city;
 
       return new Promise((resolve) => {
         socket.emit(
           'room:join',
-          { code: normalized, participantId: storedParticipantId, name },
+          { code: normalized, participantId: storedParticipantId, name, city },
           (ack: {
             ok?: boolean;
             room?: RoomState;
@@ -694,6 +709,26 @@ export function useDuoRoom(): UseDuoRoomReturn {
       });
     },
     [syncClock]
+  );
+
+  const updateProfile = useCallback(
+    (profile: { name?: string; city?: string }) => {
+      if (profile.name !== undefined) {
+        activeNameRef.current = profile.name;
+      }
+      if (profile.city !== undefined) {
+        activeCityRef.current = profile.city;
+      }
+      const socket = socketRef.current;
+      const code = activeCodeRef.current;
+      if (!socket || !code) return;
+      socket.emit('room:update-profile', {
+        code,
+        ...(profile.name !== undefined ? { name: profile.name } : {}),
+        ...(profile.city !== undefined ? { city: profile.city } : {}),
+      });
+    },
+    []
   );
 
   const updateSettings = useCallback((settings: Partial<BoothSettings>) => {
@@ -888,6 +923,7 @@ export function useDuoRoom(): UseDuoRoomReturn {
     messages,
     createRoom,
     joinRoom,
+    updateProfile,
     updateSettings,
     swapSeats,
     setReady,

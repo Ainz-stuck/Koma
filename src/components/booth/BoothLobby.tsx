@@ -26,6 +26,16 @@ import {
   IslandButton,
   Reveal,
 } from '@/components/ui/StudioPrimitives';
+import { drawSourceCover } from '@/lib/camera';
+import {
+  FACE_PROPS,
+  POSE_GUIDES,
+  drawFaceProp,
+  getFacePropById,
+  getPoseGuideById,
+  getPoseGuideMarkup,
+  type FaceLandmarkerHandle,
+} from '@/lib/faceProps';
 import {
   BOOTH_STYLES,
   SPLIT_SCENES,
@@ -41,6 +51,7 @@ import type {
   BoothSettings,
   BoothStyleId,
   CaptureMode,
+  FacePropId,
   LayoutId,
   Participant,
 } from '@/types/booth';
@@ -59,6 +70,15 @@ export interface BoothLobbyProps {
   onToggleMirror: () => void;
   segmenter: SelfieSegmenterHandle | null;
   segmenterStatus: 'idle' | 'loading' | 'ready' | 'unavailable';
+  // Profile identity
+  userName?: string;
+  userCity?: string;
+  onUpdateProfile?: (profile: { name: string; city: string }) => void;
+  // Local AR Face Props
+  faceProp?: FacePropId;
+  onSelectFaceProp?: (prop: FacePropId) => void;
+  faceLandmarker?: FaceLandmarkerHandle | null;
+  faceLandmarkerStatus?: 'idle' | 'loading' | 'ready' | 'unavailable';
   // Solo callbacks
   onStartSolo?: () => void;
   onSwitchToUpload?: () => void;
@@ -83,6 +103,8 @@ const LAYOUT_OPTIONS: Array<{
   { id: 'grid-2x2', label: '2×2', desc: 'Square 4-grid' },
   { id: 'strip-1x3', label: '1×3', desc: 'Tall 3-cut' },
   { id: 'polaroid-1x1', label: 'Polaroid', desc: 'Single instant' },
+  { id: 'newspaper-front', label: 'Newspaper', desc: '3-cut broadsheet' },
+  { id: 'magazine-cover', label: 'Magazine', desc: '1-cut cover' },
 ];
 
 export function BoothLobby({
@@ -99,6 +121,13 @@ export function BoothLobby({
   onToggleMirror,
   segmenter,
   segmenterStatus,
+  userName = '',
+  userCity = '',
+  onUpdateProfile,
+  faceProp = 'none',
+  onSelectFaceProp,
+  faceLandmarker = null,
+  faceLandmarkerStatus = 'idle',
   onStartSolo,
   onSwitchToUpload,
   roomCode,
@@ -113,7 +142,7 @@ export function BoothLobby({
 }: BoothLobbyProps) {
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
-  const segmentedCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const liveCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const [copied, setCopied] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
@@ -131,6 +160,15 @@ export function BoothLobby({
     () => getSplitSceneById(settings.splitScene),
     [settings.splitScene]
   );
+  const facePropDef = useMemo(() => getFacePropById(faceProp), [faceProp]);
+  const poseGuideDef = useMemo(
+    () => getPoseGuideById(settings.poseGuide),
+    [settings.poseGuide]
+  );
+  const poseGuideMarkup = useMemo(
+    () => getPoseGuideMarkup(settings.poseGuide),
+    [settings.poseGuide]
+  );
 
   const mySeat: 0 | 1 = mode === 'duo' ? (me?.seat ?? 0) : 0;
   const showSegmentedCanvas =
@@ -139,6 +177,14 @@ export function BoothLobby({
     settings.splitScene !== 'none' &&
     segmenterStatus === 'ready' &&
     Boolean(segmenter);
+
+  const showFacePropCanvas =
+    Boolean(localStream) &&
+    faceProp !== 'none' &&
+    faceLandmarkerStatus === 'ready' &&
+    Boolean(faceLandmarker);
+
+  const showLiveCanvas = showSegmentedCanvas || showFacePropCanvas;
 
   // Attach local MediaStream to hidden/visible video element
   useEffect(() => {
@@ -150,7 +196,7 @@ export function BoothLobby({
     if (localStream) {
       video.play().catch(() => {});
     }
-  }, [localStream, showSegmentedCanvas, mySeat]);
+  }, [localStream, showLiveCanvas, mySeat]);
 
   // Attach remote MediaStream in Duo mode
   useEffect(() => {
@@ -164,13 +210,13 @@ export function BoothLobby({
     }
   }, [remoteStream, mySeat]);
 
-  // Live segmented preview render loop when AI background cutout is active
+  // Unified live canvas preview loop for AI background cutout and/or AR face props
   useEffect(() => {
-    if (!showSegmentedCanvas || !segmenter) return;
+    if (!showLiveCanvas) return;
     let rafId = 0;
     const render = () => {
       const video = localVideoRef.current;
-      const canvas = segmentedCanvasRef.current;
+      const canvas = liveCanvasRef.current;
       if (video && canvas && video.readyState >= 2) {
         const ctx = canvas.getContext('2d');
         if (ctx) {
@@ -180,14 +226,32 @@ export function BoothLobby({
             canvas.width = targetW;
             canvas.height = targetH;
           }
-          renderSegmentedScene(ctx, video, segmenter, {
-            width: targetW,
-            height: targetH,
-            mirror,
-            sceneId: settings.splitScene,
-            side: mode === 'solo' ? 'full' : mySeat === 0 ? 'left' : 'right',
-            timestampMs: performance.now(),
-          });
+          const ts = performance.now();
+          if (showSegmentedCanvas && segmenter) {
+            renderSegmentedScene(ctx, video, segmenter, {
+              width: targetW,
+              height: targetH,
+              mirror,
+              sceneId: settings.splitScene,
+              side: mode === 'solo' ? 'full' : mySeat === 0 ? 'left' : 'right',
+              timestampMs: ts,
+            });
+          } else {
+            drawSourceCover(ctx, video, targetW, targetH, mirror);
+          }
+
+          if (showFacePropCanvas && faceLandmarker) {
+            const faces = faceLandmarker.detectForVideo(video, ts);
+            if (faces && faces.length > 0) {
+              drawFaceProp(ctx, faceProp, faces, {
+                width: targetW,
+                height: targetH,
+                srcWidth: video.videoWidth,
+                srcHeight: video.videoHeight,
+                mirror,
+              });
+            }
+          }
         }
       }
       rafId = requestAnimationFrame(render);
@@ -195,8 +259,12 @@ export function BoothLobby({
     rafId = requestAnimationFrame(render);
     return () => cancelAnimationFrame(rafId);
   }, [
+    showLiveCanvas,
     showSegmentedCanvas,
+    showFacePropCanvas,
     segmenter,
+    faceLandmarker,
+    faceProp,
     mirror,
     settings.splitScene,
     mode,
@@ -255,85 +323,99 @@ export function BoothLobby({
     });
   };
 
-  const renderLocalPane = () => (
-    <div className="relative h-full w-full overflow-hidden bg-darkroom">
-      {/* Keep live video mounted even when segmented canvas is shown */}
-      <video
-        ref={localVideoRef}
-        autoPlay
-        playsInline
-        muted
-        className={`h-full w-full object-cover transition-opacity duration-300 ease-spring ${
-          showSegmentedCanvas
-            ? 'pointer-events-none absolute inset-0 opacity-0'
-            : 'opacity-100'
-        }`}
-        style={{
-          transform: mirror ? 'scaleX(-1)' : undefined,
-          filter: filterDef.cssFilter,
-        }}
-      />
+  const renderLocalPane = () => {
+    const myDisplayName =
+      userName.trim() ||
+      (me?.name && me.name !== 'Host' && me.name !== 'Guest'
+        ? me.name
+        : 'You');
+    const myDisplayCity = userCity.trim() || me?.city || '';
+    const myBadgeText =
+      mode === 'duo'
+        ? `${myDisplayName}${myDisplayCity ? ` · ${myDisplayCity}` : ''} (${mySeat === 0 ? 'Left' : 'Right'})`
+        : myDisplayName !== 'You'
+          ? `${myDisplayName}${myDisplayCity ? ` · ${myDisplayCity}` : ''}`
+          : 'Live Viewfinder';
 
-      {showSegmentedCanvas && (
-        <canvas
-          ref={segmentedCanvasRef}
-          className="h-full w-full object-cover"
-          style={{ filter: filterDef.cssFilter }}
-        />
-      )}
-
-      {/* Subtle split-scene ambient edge tint when not using AI cutout */}
-      {!showSegmentedCanvas && settings.splitScene !== 'none' && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 opacity-20 mix-blend-soft-light"
+    return (
+      <div className="relative h-full w-full overflow-hidden bg-darkroom">
+        {/* Keep live video mounted even when unified live canvas is shown */}
+        <video
+          ref={localVideoRef}
+          autoPlay
+          playsInline
+          muted
+          className={`h-full w-full object-cover transition-opacity duration-300 ease-spring ${
+            showLiveCanvas
+              ? 'pointer-events-none absolute inset-0 opacity-0'
+              : 'opacity-100'
+          }`}
           style={{
-            background: `linear-gradient(135deg, ${sceneDef.previewColors[0]}, ${sceneDef.previewColors[1]})`,
+            transform: mirror ? 'scaleX(-1)' : undefined,
+            filter: filterDef.cssFilter,
           }}
         />
-      )}
 
-      {!localStream && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3.5 bg-darkroom/95 p-5 text-center text-ivory">
-          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-ivory/[0.06] ring-1 ring-ivory/[0.12]">
-            <Camera size={22} weight="light" className="text-brass" />
+        {showLiveCanvas && (
+          <canvas
+            ref={liveCanvasRef}
+            className="h-full w-full object-cover"
+            style={{ filter: filterDef.cssFilter }}
+          />
+        )}
+
+        {/* Subtle split-scene ambient edge tint when not using AI cutout */}
+        {!showSegmentedCanvas && settings.splitScene !== 'none' && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 opacity-20 mix-blend-soft-light"
+            style={{
+              background: `linear-gradient(135deg, ${sceneDef.previewColors[0]}, ${sceneDef.previewColors[1]})`,
+            }}
+          />
+        )}
+
+        {!localStream && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3.5 bg-darkroom/95 p-5 text-center text-ivory">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-ivory/[0.06] ring-1 ring-ivory/[0.12]">
+              <Camera size={22} weight="light" className="text-brass" />
+            </div>
+            <p className="max-w-xs text-sm font-medium text-ivory/90">
+              {cameraError || 'Requesting studio camera access…'}
+            </p>
+            {cameraError && onRetryCamera && (
+              <IslandButton
+                variant="coral"
+                size="sm"
+                onClick={onRetryCamera}
+                leadingIcon={<ArrowsClockwise size={14} weight="light" />}
+              >
+                Retry Camera
+              </IslandButton>
+            )}
           </div>
-          <p className="max-w-xs text-sm font-medium text-ivory/90">
-            {cameraError || 'Requesting studio camera access…'}
-          </p>
-          {cameraError && onRetryCamera && (
-            <IslandButton
-              variant="coral"
-              size="sm"
-              onClick={onRetryCamera}
-              leadingIcon={<ArrowsClockwise size={14} weight="light" />}
-            >
-              Retry Camera
-            </IslandButton>
+        )}
+
+        {/* Seat badge — solid darkroom pill without scroll-repainting blur */}
+        <div className="pointer-events-none absolute bottom-3 left-3 flex items-center gap-1.5 rounded-full bg-darkroom/88 px-3 py-1 font-mono text-[10px] font-medium tracking-[0.06em] text-ivory ring-1 ring-ivory/[0.12]">
+          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+          <span className="max-w-[200px] truncate">{myBadgeText}</span>
+          {mode === 'duo' && me?.ready && (
+            <span className="ml-1 rounded-full bg-coral px-1.5 py-0.5 text-[9px] font-semibold tracking-wider text-ivory">
+              READY
+            </span>
           )}
         </div>
-      )}
-
-      {/* Seat badge — solid darkroom pill without scroll-repainting blur */}
-      <div className="pointer-events-none absolute bottom-3 left-3 flex items-center gap-1.5 rounded-full bg-darkroom/88 px-3 py-1 font-mono text-[10px] font-medium tracking-[0.06em] text-ivory ring-1 ring-ivory/[0.12]">
-        <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-        <span>
-          {mode === 'duo'
-            ? `You (${mySeat === 0 ? 'Left' : 'Right'})`
-            : 'Live Viewfinder'}
-        </span>
-        {mode === 'duo' && me?.ready && (
-          <span className="ml-1 rounded-full bg-coral px-1.5 py-0.5 text-[9px] font-semibold tracking-wider text-ivory">
-            READY
-          </span>
-        )}
       </div>
-    </div>
-  );
+    );
+  };
 
   const renderRemotePane = () => {
     const partnerSeatLabel = mySeat === 0 ? 'Right' : 'Left';
     const hasPartner = Boolean(partner && partner.connected);
+    const partnerLabel = partner?.city
+      ? `${partner.name} · ${partner.city}`
+      : (partner?.name ?? 'Partner');
 
     return (
       <div className="relative h-full w-full overflow-hidden bg-[#181411]">
@@ -352,7 +434,7 @@ export function BoothLobby({
             </div>
             <p className="font-display text-sm font-medium tracking-tight">
               {hasPartner
-                ? `${partner?.name ?? 'Partner'} connecting video…`
+                ? `${partnerLabel} connecting video…`
                 : 'Waiting for partner…'}
             </p>
             {roomCode && !hasPartner && (
@@ -369,9 +451,9 @@ export function BoothLobby({
               hasPartner ? 'bg-emerald-400' : 'animate-pulse bg-amber-400'
             }`}
           />
-          <span>
+          <span className="max-w-[200px] truncate">
             {hasPartner
-              ? `${partner?.name ?? 'Partner'} (${partnerSeatLabel})`
+              ? `${partnerLabel} (${partnerSeatLabel})`
               : `Open Seat (${partnerSeatLabel})`}
           </span>
           {partner?.ready && (
@@ -517,7 +599,7 @@ export function BoothLobby({
                   {!connected
                     ? 'Reconnecting…'
                     : partner?.connected
-                      ? `${partner.name} connected`
+                      ? `${partner.name}${partner.city ? ` · ${partner.city}` : ''} connected`
                       : 'Waiting for partner'}
                 </span>
                 {partner?.ready && (
@@ -615,6 +697,53 @@ export function BoothLobby({
                 renderLocalPane()
               )}
 
+              {/* Non-Captured Champagne-Brass SVG Pose Guide Overlay */}
+              {poseGuideMarkup && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0"
+                >
+                  <svg
+                    viewBox={poseGuideMarkup.viewBox}
+                    preserveAspectRatio="xMidYMid meet"
+                    className="h-full w-full"
+                  >
+                    {poseGuideMarkup.paths.map((p, idx) => (
+                      <path
+                        key={idx}
+                        d={p.d}
+                        fill="none"
+                        stroke="rgba(198, 155, 82, 0.72)"
+                        strokeWidth={p.strokeWidth ?? 1.2}
+                        strokeOpacity={p.opacity ?? 0.85}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeDasharray={p.dashed ? '3 2.2' : undefined}
+                      />
+                    ))}
+                    {poseGuideMarkup.circles.map((c, idx) => (
+                      <circle
+                        key={idx}
+                        cx={c.cx}
+                        cy={c.cy}
+                        r={c.r}
+                        fill={c.filled ? 'rgba(198, 155, 82, 0.72)' : 'none'}
+                        stroke={
+                          c.filled ? 'none' : 'rgba(198, 155, 82, 0.72)'
+                        }
+                        strokeWidth={1.1}
+                        strokeDasharray={c.dashed ? '2.5 2' : undefined}
+                        opacity={c.opacity ?? 0.85}
+                      />
+                    ))}
+                  </svg>
+
+                  <div className="absolute top-3.5 right-3.5 max-w-[52%] truncate rounded-full bg-darkroom/88 px-3 py-1 font-mono text-[10px] tracking-[0.12em] text-brass uppercase ring-1 ring-brass/35">
+                    {poseGuideDef.name} · Guide
+                  </div>
+                </div>
+              )}
+
               {/* Champagne brass viewfinder corner reticle ticks */}
               <div
                 aria-hidden="true"
@@ -675,37 +804,69 @@ export function BoothLobby({
                 )}
               </div>
 
-              {settings.useAiBg && settings.splitScene !== 'none' && (
-                <div className="inline-flex items-center gap-1.5 rounded-full bg-ivory/[0.05] px-3 py-1 font-mono text-[11px] ring-1 ring-ivory/[0.08]">
-                  {segmenterStatus === 'loading' && (
-                    <>
-                      <CircleNotch
-                        size={14}
-                        weight="light"
-                        className="animate-spin text-brass"
-                      />
-                      <span className="text-brass">Loading AI cutout…</span>
-                    </>
-                  )}
-                  {segmenterStatus === 'ready' && (
-                    <>
-                      <Sparkle
-                        size={14}
-                        weight="light"
-                        className="text-emerald-400"
-                      />
-                      <span className="text-emerald-300">
-                        AI Backdrop Live
+              <div className="flex flex-wrap items-center gap-2">
+                {faceProp !== 'none' && (
+                  <div className="inline-flex items-center gap-1.5 rounded-full bg-ivory/[0.05] px-3 py-1 font-mono text-[11px] ring-1 ring-ivory/[0.08]">
+                    {faceLandmarkerStatus === 'loading' && (
+                      <>
+                        <CircleNotch
+                          size={14}
+                          weight="light"
+                          className="animate-spin text-brass"
+                        />
+                        <span className="text-brass">Loading AR prop…</span>
+                      </>
+                    )}
+                    {faceLandmarkerStatus === 'ready' && (
+                      <>
+                        <Sparkle
+                          size={14}
+                          weight="light"
+                          className="text-emerald-400"
+                        />
+                        <span className="text-emerald-300">AR Prop Live</span>
+                      </>
+                    )}
+                    {faceLandmarkerStatus === 'unavailable' && (
+                      <span className="text-amber-300">
+                        AR prop unavailable
                       </span>
-                    </>
-                  )}
-                  {segmenterStatus === 'unavailable' && (
-                    <span className="text-amber-300">
-                      AI cutout unavailable — using split-screen tint
-                    </span>
-                  )}
-                </div>
-              )}
+                    )}
+                  </div>
+                )}
+
+                {settings.useAiBg && settings.splitScene !== 'none' && (
+                  <div className="inline-flex items-center gap-1.5 rounded-full bg-ivory/[0.05] px-3 py-1 font-mono text-[11px] ring-1 ring-ivory/[0.08]">
+                    {segmenterStatus === 'loading' && (
+                      <>
+                        <CircleNotch
+                          size={14}
+                          weight="light"
+                          className="animate-spin text-brass"
+                        />
+                        <span className="text-brass">Loading AI cutout…</span>
+                      </>
+                    )}
+                    {segmenterStatus === 'ready' && (
+                      <>
+                        <Sparkle
+                          size={14}
+                          weight="light"
+                          className="text-emerald-400"
+                        />
+                        <span className="text-emerald-300">
+                          AI Backdrop Live
+                        </span>
+                      </>
+                    )}
+                    {segmenterStatus === 'unavailable' && (
+                      <span className="text-amber-300">
+                        AI cutout unavailable — using split-screen tint
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
           </BezelCard>
 
@@ -781,6 +942,66 @@ export function BoothLobby({
             radius="2xl"
             innerClassName="space-y-6 p-5 sm:p-6"
           >
+            {/* Inline Name & City Identity Pill */}
+            {onUpdateProfile && (
+              <div className="border-b border-ink/[0.06] pb-5">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-mono text-[10px] font-semibold tracking-[0.22em] text-muted uppercase">
+                    Your Studio Tag
+                  </h2>
+                  <span className="font-mono text-[10px] text-muted">
+                    {mode === 'duo' ? 'Live-synced' : 'Auto-titles strip'}
+                  </span>
+                </div>
+                <div className="mt-3 grid grid-cols-2 gap-2.5">
+                  <div className="flex flex-col gap-1.5">
+                    <label
+                      htmlFor="koma-identity-name"
+                      className="text-[11px] font-medium text-ink"
+                    >
+                      Your Name
+                    </label>
+                    <input
+                      id="koma-identity-name"
+                      type="text"
+                      maxLength={32}
+                      value={userName}
+                      onChange={(e) =>
+                        onUpdateProfile({
+                          name: e.target.value,
+                          city: userCity,
+                        })
+                      }
+                      placeholder="e.g. Mina"
+                      className="w-full rounded-xl bg-cream/75 px-3 py-2 text-xs font-medium text-ink ring-1 ring-ink/[0.09] transition-colors duration-300 ease-spring placeholder:text-muted/70 focus:bg-ivory focus:ring-coral/55 focus:outline-none"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <label
+                      htmlFor="koma-identity-city"
+                      className="text-[11px] font-medium text-ink"
+                    >
+                      City
+                    </label>
+                    <input
+                      id="koma-identity-city"
+                      type="text"
+                      maxLength={32}
+                      value={userCity}
+                      onChange={(e) =>
+                        onUpdateProfile({
+                          name: userName,
+                          city: e.target.value,
+                        })
+                      }
+                      placeholder="e.g. Seoul"
+                      className="w-full rounded-xl bg-cream/75 px-3 py-2 text-xs font-medium text-ink ring-1 ring-ink/[0.09] transition-colors duration-300 ease-spring placeholder:text-muted/70 focus:bg-ivory focus:ring-coral/55 focus:outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Booth Style Pills */}
             <div>
               <div className="flex items-center justify-between">
@@ -823,7 +1044,7 @@ export function BoothLobby({
               <h2 className="font-mono text-[10px] font-semibold tracking-[0.22em] text-muted uppercase">
                 Strip Layout
               </h2>
-              <div className="mt-3 grid grid-cols-4 gap-2">
+              <div className="mt-3 grid grid-cols-3 gap-2">
                 {LAYOUT_OPTIONS.map((opt) => {
                   const active = settings.layout === opt.id;
                   return (
@@ -831,7 +1052,7 @@ export function BoothLobby({
                       key={opt.id}
                       type="button"
                       onClick={() => onUpdateSettings({ layout: opt.id })}
-                      className={`flex flex-col items-center gap-1.5 rounded-2xl p-2.5 text-center transition-[transform,background-color,color,box-shadow] duration-300 ease-spring active:scale-[0.97] ${
+                      className={`flex flex-col items-center gap-1.5 rounded-2xl px-2 py-2.5 text-center transition-[transform,background-color,color,box-shadow] duration-300 ease-spring active:scale-[0.98] ${
                         active
                           ? 'bg-coral/[0.09] text-ink ring-1 ring-coral/55'
                           : 'bg-cream/60 text-muted ring-1 ring-ink/[0.06] hover:bg-cream hover:text-ink'
@@ -839,13 +1060,105 @@ export function BoothLobby({
                     >
                       {/* Geometric layout diagram */}
                       <LayoutMiniIcon layout={opt.id} active={active} />
-                      <span className="font-mono text-[11px] font-semibold">
+                      <span className="font-mono text-[11px] font-semibold whitespace-nowrap">
                         {opt.label}
                       </span>
                     </button>
                   );
                 })}
               </div>
+            </div>
+
+            {/* AR Face Props Selector */}
+            {onSelectFaceProp && (
+              <div className="border-t border-ink/[0.06] pt-5">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-mono text-[10px] font-semibold tracking-[0.22em] text-muted uppercase">
+                    AR Face Props
+                  </h2>
+                  <span className="text-[11px] font-medium text-ink">
+                    {facePropDef.name}
+                  </span>
+                </div>
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {FACE_PROPS.map((prop) => {
+                    const active = faceProp === prop.id;
+                    return (
+                      <button
+                        key={prop.id}
+                        type="button"
+                        onClick={() => onSelectFaceProp(prop.id)}
+                        className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-[transform,background-color,color,box-shadow] duration-300 ease-spring active:scale-[0.98] ${
+                          active
+                            ? 'bg-ink text-ivory shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]'
+                            : 'bg-cream/75 text-ink ring-1 ring-ink/[0.07] hover:bg-cream'
+                        }`}
+                      >
+                        <span
+                          className="h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-white/50"
+                          style={{ backgroundColor: prop.swatch }}
+                        />
+                        <span>{prop.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {faceProp !== 'none' && faceLandmarkerStatus === 'loading' && (
+                  <p className="mt-2.5 flex items-center gap-1.5 font-mono text-[11px] text-muted">
+                    <CircleNotch
+                      size={13}
+                      weight="light"
+                      className="animate-spin text-brass"
+                    />
+                    <span>Loading lightweight face tracker…</span>
+                  </p>
+                )}
+                {faceProp !== 'none' &&
+                  faceLandmarkerStatus === 'unavailable' && (
+                    <p className="mt-2.5 font-mono text-[11px] text-coral">
+                      AR face props aren’t available in this browser.
+                    </p>
+                  )}
+              </div>
+            )}
+
+            {/* Duo Pose-Alignment Guide Selector */}
+            <div className="border-t border-ink/[0.06] pt-5">
+              <div className="flex items-center justify-between">
+                <h2 className="font-mono text-[10px] font-semibold tracking-[0.22em] text-muted uppercase">
+                  {mode === 'duo' ? 'Duo Pose Guide' : 'Pose Alignment Guide'}
+                </h2>
+                <span className="text-[11px] font-medium text-ink">
+                  {poseGuideDef.name}
+                </span>
+              </div>
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {POSE_GUIDES.map((guide) => {
+                  const active = settings.poseGuide === guide.id;
+                  return (
+                    <button
+                      key={guide.id}
+                      type="button"
+                      onClick={() =>
+                        onUpdateSettings({ poseGuide: guide.id })
+                      }
+                      className={`inline-flex items-center rounded-full px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-[transform,background-color,color,box-shadow] duration-300 ease-spring active:scale-[0.98] ${
+                        active
+                          ? 'bg-ink text-ivory shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]'
+                          : 'bg-cream/75 text-ink ring-1 ring-ink/[0.07] hover:bg-cream'
+                      }`}
+                    >
+                      {guide.name}
+                    </button>
+                  );
+                })}
+              </div>
+              {settings.poseGuide !== 'none' && (
+                <p className="mt-2 text-[11px] text-muted">
+                  {poseGuideDef.hint} — viewfinder only, never stamped on
+                  photos.
+                </p>
+              )}
             </div>
 
             {/* Capture Mode & Countdown */}
@@ -1087,6 +1400,31 @@ function LayoutMiniIcon({
         <span className={`flex-1 rounded-[1px] ${cell}`} />
         <span className={`flex-1 rounded-[1px] ${cell}`} />
         <span className={`flex-1 rounded-[1px] ${cell}`} />
+      </div>
+    );
+  }
+  if (layout === 'newspaper-front') {
+    return (
+      <div
+        className={`flex h-7 w-5.5 flex-col gap-0.5 rounded-[3px] p-0.5 ring-1 ${frame}`}
+      >
+        <span className={`h-0.5 w-full rounded-[1px] ${cell}`} />
+        <span className={`h-2.5 w-full rounded-[1px] ${cell}`} />
+        <div className="grid flex-1 grid-cols-2 gap-0.5">
+          <span className={`rounded-[1px] ${cell}`} />
+          <span className={`rounded-[1px] ${cell}`} />
+        </div>
+      </div>
+    );
+  }
+  if (layout === 'magazine-cover') {
+    return (
+      <div
+        className={`relative flex h-7 w-5.5 flex-col justify-between rounded-[3px] p-0.5 ring-1 ${frame}`}
+      >
+        <span className={`h-1 w-full rounded-[1px] ${cell}`} />
+        <span className={`my-0.5 flex-1 rounded-[1px] ${cell} opacity-55`} />
+        <span className={`h-0.5 w-2/3 rounded-[1px] ${cell}`} />
       </div>
     );
   }

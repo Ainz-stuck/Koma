@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildAutoDateline,
+  buildAutoStripTitle,
+} from '@/lib/profile';
+import {
   ROOM_CODE_ALPHABET,
   ROOM_CODE_LENGTH,
   RoomManager,
+  isValidEditorPatch,
   isValidRoomCode,
   normalizeRoomCode,
+  sanitizeCity,
 } from '@/server/roomManager';
+import { getRequiredShotCount } from '@/types/booth';
 
 function createClock(start = 1_700_000_000_000) {
   let current = start;
@@ -416,5 +423,278 @@ describe('RoomManager', () => {
     expect(toSelect?.phase).toBe('selecting');
     expect(toSelect?.shots).toHaveLength(5);
     expect(toSelect?.selectedIndices).toEqual([]);
+  });
+
+  it('sanitizes city & profile updates, syncs poseGuide/new layouts/frames, and auto-populates title & dateline', () => {
+    const rm = new RoomManager();
+
+    expect(getRequiredShotCount('newspaper-front')).toBe(3);
+    expect(getRequiredShotCount('magazine-cover')).toBe(1);
+    expect(sanitizeCity('  Seoul\n\t ')).toBe('Seoul');
+    expect(sanitizeCity('   ')).toBeUndefined();
+    expect(buildAutoStripTitle([{ name: 'Host' }, { name: 'Guest' }])).toBe('KOMA STUDIO');
+    expect(buildAutoStripTitle([{ name: 'Mina' }])).toBe('Mina');
+    expect(buildAutoStripTitle([{ name: 'Mina' }, { name: 'Joon' }])).toBe('Mina & Joon');
+    expect(buildAutoDateline([{ city: 'Seoul' }])).toBe('SEOUL · SOLO EDITION');
+    expect(buildAutoDateline([{ city: 'Seoul' }, { city: 'NYC' }])).toBe('SEOUL ↔ NYC');
+    expect(buildAutoDateline([{}])).toBe('');
+
+    const room = rm.createRoom(
+      'host',
+      'Host',
+      { layout: 'magazine-cover', captureMode: 'direct', poseGuide: 'half-heart' },
+      '  Seoul\u0007 '
+    );
+    expect(room.settings.poseGuide).toBe('half-heart');
+    expect(room.settings.layout).toBe('magazine-cover');
+    expect(room.participants[0].city).toBe('Seoul');
+
+    // Invalid poseGuide ignored, valid poseGuide synced
+    rm.updateSettings(room.code, {
+      // @ts-expect-error testing untrusted runtime input
+      poseGuide: 'invalid-guide',
+    });
+    expect(rm.getRoom(room.code)?.settings.poseGuide).toBe('half-heart');
+    rm.updateSettings(room.code, { poseGuide: 'pinky-promise' });
+    expect(rm.getRoom(room.code)?.settings.poseGuide).toBe('pinky-promise');
+
+    // Join with city & update profile live
+    const joined = rm.joinRoom(room.code, 'guest', 'Guest', 'NYC');
+    expect(joined.ok).toBe(true);
+    if (!joined.ok) throw new Error('expected join ok');
+    expect(joined.participant.city).toBe('NYC');
+
+    const updated = rm.updateParticipantProfile(room.code, 'host', {
+      name: '  Mina\n',
+      city: 'Busan',
+    });
+    expect(updated?.participants[0]).toMatchObject({ name: 'Mina', city: 'Busan' });
+    rm.updateParticipantProfile(room.code, 'guest', { name: 'Joon', city: 'Tokyo' });
+
+    // Complete 1-shot magazine-cover shoot -> auto-populates editor.title & pressDateline
+    rm.setReady(room.code, 'host', true);
+    rm.setReady(room.code, 'guest', true);
+    rm.submitFrame({
+      code: room.code,
+      participantId: 'host',
+      shotIndex: 0,
+      dataUrl: 'data:image/jpeg;base64,L0',
+    });
+    const done = rm.submitFrame({
+      code: room.code,
+      participantId: 'guest',
+      shotIndex: 0,
+      dataUrl: 'data:image/jpeg;base64,R0',
+    });
+    expect(done?.allShotsComplete).toBe(true);
+    expect(done?.room.editor.title).toBe('Mina & Joon');
+    expect(done?.room.editor.pressDateline).toBe('BUSAN ↔ TOKYO');
+
+    // Clearing city works cleanly
+    const cleared = rm.updateParticipantProfile(room.code, 'host', { city: '   ' });
+    expect(cleared?.participants[0].city).toBeUndefined();
+
+    // New frame themes & editorial press caption fields validate cleanly
+    expect(
+      isValidEditorPatch({ type: 'set-frame', frameTheme: 'thermal-receipt' })
+    ).toBe(true);
+    expect(
+      isValidEditorPatch({ type: 'set-frame', frameTheme: 'cherry-blossom' })
+    ).toBe(true);
+    expect(
+      isValidEditorPatch({ type: 'set-frame', frameTheme: 'pressed-botanical' })
+    ).toBe(true);
+    expect(
+      isValidEditorPatch({
+        type: 'set-caption',
+        pressMasthead: 'THE KOMA TIMES',
+        pressHeadline: 'Midnight in Seoul',
+        pressDateline: 'SEOUL ↔ NYC',
+        pressSubline: 'Special late edition',
+      })
+    ).toBe(true);
+    expect(
+      isValidEditorPatch({
+        type: 'set-caption',
+        pressMasthead: 'X'.repeat(49),
+      })
+    ).toBe(false);
+
+    // finalizeShootingSession also populates auto title/dateline when default
+    const r2 = rm.createRoom(
+      'h2',
+      'Hana',
+      { layout: 'newspaper-front', captureMode: 'direct' },
+      'Kyoto'
+    );
+    rm.joinRoom(r2.code, 'g2', 'Ken', 'Paris');
+    rm.setReady(r2.code, 'h2', true);
+    rm.setReady(r2.code, 'g2', true);
+    rm.submitFrame({
+      code: r2.code,
+      participantId: 'h2',
+      shotIndex: 0,
+      dataUrl: 'data:image/jpeg;base64,L0',
+    });
+    rm.submitFrame({
+      code: r2.code,
+      participantId: 'g2',
+      shotIndex: 0,
+      dataUrl: 'data:image/jpeg;base64,R0',
+    });
+    const finalized = rm.finalizeShootingSession(r2.code);
+    expect(finalized?.editor.title).toBe('Hana & Ken');
+    expect(finalized?.editor.pressDateline).toBe('KYOTO ↔ PARIS');
+  });
+
+  it('validates customSrc stickers, rejects SVG/oversized payloads, and enforces max 20 custom stickers per room', () => {
+    const rm = new RoomManager();
+    const room = rm.createRoom('host', 'Mina');
+    const validPng = 'data:image/png;base64,iVBORw0KGgo=';
+    const validWebp = 'data:image/webp;base64,UklGRh4AAABXRUJQ';
+
+    // Valid custom PNG sticker accepted
+    expect(
+      isValidEditorPatch({
+        type: 'sticker-add',
+        sticker: {
+          id: 'c-1',
+          stickerId: 'custom',
+          x: 0.5,
+          y: 0.5,
+          scale: 1,
+          rotation: 0,
+          customSrc: validPng,
+          customAspect: 1.5,
+        },
+      })
+    ).toBe(true);
+
+    // SVG customSrc rejected
+    expect(
+      isValidEditorPatch({
+        type: 'sticker-add',
+        sticker: {
+          id: 'c-svg',
+          stickerId: 'custom',
+          x: 0.5,
+          y: 0.5,
+          scale: 1,
+          rotation: 0,
+          customSrc: 'data:image/svg+xml;base64,PHN2Zy8+',
+        },
+      })
+    ).toBe(false);
+
+    // Oversized (>160,000 chars) customSrc rejected
+    expect(
+      isValidEditorPatch({
+        type: 'sticker-add',
+        sticker: {
+          id: 'c-big',
+          stickerId: 'custom',
+          x: 0.5,
+          y: 0.5,
+          scale: 1,
+          rotation: 0,
+          customSrc: `data:image/png;base64,${'A'.repeat(160_000)}`,
+        },
+      })
+    ).toBe(false);
+
+    // Out-of-bounds customAspect rejected
+    expect(
+      isValidEditorPatch({
+        type: 'sticker-add',
+        sticker: {
+          id: 'c-aspect',
+          stickerId: 'custom',
+          x: 0.5,
+          y: 0.5,
+          scale: 1,
+          rotation: 0,
+          customSrc: validWebp,
+          customAspect: 8,
+        },
+      })
+    ).toBe(false);
+
+    // Add 20 custom stickers -> all succeed
+    for (let i = 0; i < 20; i++) {
+      const res = rm.applyPatch(room.code, {
+        type: 'sticker-add',
+        sticker: {
+          id: `custom-${i}`,
+          stickerId: 'custom',
+          x: 0.5,
+          y: 0.5,
+          scale: 1,
+          rotation: 0,
+          customSrc: validWebp,
+          customAspect: 1,
+        },
+      });
+      expect(res).not.toBeNull();
+    }
+    expect(rm.getRoom(room.code)?.editor.stickers).toHaveLength(20);
+
+    // 21st custom sticker rejected in applyPatch
+    const twentyFirst = rm.applyPatch(room.code, {
+      type: 'sticker-add',
+      sticker: {
+        id: 'custom-20',
+        stickerId: 'custom',
+        x: 0.5,
+        y: 0.5,
+        scale: 1,
+        rotation: 0,
+        customSrc: validPng,
+        customAspect: 1,
+      },
+    });
+    expect(twentyFirst).toBeNull();
+    expect(rm.getRoom(room.code)?.editor.stickers).toHaveLength(20);
+
+    // Non-custom built-in sticker still allowed
+    const builtin = rm.applyPatch(room.code, {
+      type: 'sticker-add',
+      sticker: {
+        id: 'builtin-1',
+        stickerId: 'heart',
+        x: 0.3,
+        y: 0.3,
+        scale: 1,
+        rotation: 0,
+      },
+    });
+    expect(builtin?.editor.stickers).toHaveLength(21);
+
+    // replace-state with 21 custom stickers rejected by isValidEditorPatch
+    const tooManyCustom = Array.from({ length: 21 }, (_, idx) => ({
+      id: `rs-${idx}`,
+      stickerId: 'custom',
+      x: 0.5,
+      y: 0.5,
+      scale: 1,
+      rotation: 0,
+      customSrc: validPng,
+    }));
+    expect(
+      isValidEditorPatch({
+        type: 'replace-state',
+        state: {
+          layout: 'strip-1x4',
+          filter: 'original',
+          frameTheme: 'ivory-classic',
+          grain: false,
+          stickers: tooManyCustom,
+          doodles: [],
+          title: 'KOMA STUDIO',
+          showDate: true,
+          dateText: '2026.12.26',
+          captionFont: 'serif',
+        },
+      })
+    ).toBe(false);
   });
 });

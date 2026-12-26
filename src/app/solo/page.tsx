@@ -31,8 +31,19 @@ import {
   startCameraStream,
   stopMediaStream,
 } from '@/lib/camera';
+import {
+  createFaceLandmarker,
+  type FaceLandmarkerHandle,
+} from '@/lib/faceProps';
 import { getStrip } from '@/lib/galleryDb';
 import { BOOTH_STYLES, getBoothStyleById } from '@/lib/presets';
+import {
+  buildAutoDateline,
+  buildAutoStripTitle,
+  readUserProfile,
+  writeUserProfile,
+  type UserProfile,
+} from '@/lib/profile';
 import {
   createSelfieSegmenter,
   type SelfieSegmenterHandle,
@@ -47,6 +58,7 @@ import {
   type CapturedShot,
   type EditorPatch,
   type EditorState,
+  type FacePropId,
   type RoomPhase,
 } from '@/types/booth';
 
@@ -126,6 +138,30 @@ function SoloBoothInner() {
   );
   const segmenterRef = useRef<SelfieSegmenterHandle | null>(null);
   const [segmenterStatus, setSegmenterStatus] = useState<
+    'idle' | 'loading' | 'ready' | 'unavailable'
+  >('idle');
+
+  // Local Name & City identity (hydrated from localStorage on client)
+  const [profile, setProfile] = useState<UserProfile>({ name: '', city: '' });
+
+  useEffect(() => {
+    setProfile(readUserProfile());
+  }, []);
+
+  const handleUpdateProfile = useCallback(
+    (next: { name: string; city: string }) => {
+      setProfile(next);
+      writeUserProfile(next);
+    },
+    []
+  );
+
+  // Lazy AR Face Prop landmarker
+  const [faceProp, setFaceProp] = useState<FacePropId>('none');
+  const [faceLandmarker, setFaceLandmarker] =
+    useState<FaceLandmarkerHandle | null>(null);
+  const faceLandmarkerRef = useRef<FaceLandmarkerHandle | null>(null);
+  const [faceLandmarkerStatus, setFaceLandmarkerStatus] = useState<
     'idle' | 'loading' | 'ready' | 'unavailable'
   >('idle');
 
@@ -230,7 +266,7 @@ function SoloBoothInner() {
     };
   }, [needCamera, requestedDeviceId, cameraAttempt]);
 
-  // Ensure camera & segmenter are fully torn down on unmount
+  // Ensure camera, segmenter & face landmarker are fully torn down on unmount
   useEffect(() => {
     return () => {
       if (localStreamRef.current) {
@@ -240,6 +276,10 @@ function SoloBoothInner() {
       if (segmenterRef.current) {
         segmenterRef.current.close();
         segmenterRef.current = null;
+      }
+      if (faceLandmarkerRef.current) {
+        faceLandmarkerRef.current.close();
+        faceLandmarkerRef.current = null;
       }
     };
   }, []);
@@ -283,6 +323,44 @@ function SoloBoothInner() {
     };
   }, [needSegmenter]);
 
+  // Lazy-load MediaPipe FaceLandmarker only when an AR face prop is selected
+  const needFaceLandmarker = needCamera && faceProp !== 'none';
+
+  useEffect(() => {
+    if (!needFaceLandmarker) return;
+    if (faceLandmarkerRef.current) {
+      setFaceLandmarkerStatus('ready');
+      return;
+    }
+
+    let cancelled = false;
+    setFaceLandmarkerStatus('loading');
+
+    createFaceLandmarker()
+      .then((handle) => {
+        if (cancelled) {
+          handle?.close();
+          return;
+        }
+        if (handle) {
+          faceLandmarkerRef.current = handle;
+          setFaceLandmarker(handle);
+          setFaceLandmarkerStatus('ready');
+        } else {
+          setFaceLandmarkerStatus('unavailable');
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setFaceLandmarkerStatus('unavailable');
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [needFaceLandmarker]);
+
   const handleUpdateSettings = useCallback((partial: Partial<BoothSettings>) => {
     setSettings((prev) => ({ ...prev, ...partial }));
 
@@ -303,6 +381,26 @@ function SoloBoothInner() {
     (capturedShots: CapturedShot[]) => {
       setShots(capturedShots);
       const required = getRequiredShotCount(settings.layout);
+
+      setEditor((prev) => {
+        const nextTitle =
+          prev.title === 'KOMA STUDIO' && profile.name.trim()
+            ? buildAutoStripTitle([{ name: profile.name }])
+            : prev.title;
+        const autoDateline = buildAutoDateline([{ city: profile.city }]);
+        const nextDateline =
+          !prev.pressDateline && autoDateline
+            ? autoDateline
+            : prev.pressDateline;
+        if (nextTitle === prev.title && nextDateline === prev.pressDateline) {
+          return prev;
+        }
+        return {
+          ...prev,
+          title: nextTitle,
+          ...(nextDateline ? { pressDateline: nextDateline } : {}),
+        };
+      });
 
       if (uploadMode) {
         setEditorMode('upload');
@@ -330,7 +428,13 @@ function SoloBoothInner() {
         setPhase('editing');
       }
     },
-    [settings.captureMode, settings.layout, uploadMode]
+    [
+      settings.captureMode,
+      settings.layout,
+      uploadMode,
+      profile.name,
+      profile.city,
+    ]
   );
 
   const handleToggleShot = useCallback(
@@ -464,6 +568,13 @@ function SoloBoothInner() {
         onToggleMirror={() => setMirror((m) => !m)}
         segmenter={segmenter}
         segmenterStatus={segmenterStatus}
+        userName={profile.name}
+        userCity={profile.city}
+        onUpdateProfile={handleUpdateProfile}
+        faceProp={faceProp}
+        onSelectFaceProp={setFaceProp}
+        faceLandmarker={faceLandmarker}
+        faceLandmarkerStatus={faceLandmarkerStatus}
         onStartSolo={() => {
           setUploadMode(false);
           setPhase('shooting');
@@ -486,6 +597,8 @@ function SoloBoothInner() {
         localStream={localStream}
         mirror={mirror}
         segmenter={segmenter}
+        faceProp={faceProp}
+        faceLandmarker={faceLandmarker}
         onSoloComplete={handleSoloCaptureComplete}
         onCancel={() => {
           setUploadMode(false);

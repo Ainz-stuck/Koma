@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ChangeEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { nanoid } from 'nanoid';
@@ -17,9 +18,11 @@ import {
   ArrowUpRight,
   Camera,
   Check,
+  CircleNotch,
   Eraser,
   FilmStrip,
   FrameCorners,
+  Newspaper,
   Pause,
   PenNib,
   Play,
@@ -29,6 +32,7 @@ import {
   Sticker as StickerIcon,
   TextT,
   Trash,
+  UploadSimple,
   X,
 } from '@phosphor-icons/react';
 import type {
@@ -54,6 +58,10 @@ import {
   getStickerDataUrl,
   type StickerCategoryId,
 } from '@/lib/stickers';
+import {
+  prepareCustomSticker,
+  type CustomStickerShape,
+} from '@/lib/customSticker';
 import {
   getActiveShots,
   getLayoutSpec,
@@ -91,7 +99,18 @@ const LAYOUT_OPTIONS: Array<{ id: LayoutId; label: string; sub: string }> = [
   { id: 'grid-2x2', label: '2×2', sub: 'Grid' },
   { id: 'strip-1x3', label: '1×3', sub: 'Trio' },
   { id: 'polaroid-1x1', label: '1×1', sub: 'Polaroid' },
+  { id: 'newspaper-front', label: 'Press', sub: '3-cut' },
+  { id: 'magazine-cover', label: 'Cover', sub: '1-cut' },
 ];
+
+const CUSTOM_STICKER_SHAPES: Array<{ id: CustomStickerShape; label: string }> =
+  [
+    { id: 'original', label: 'Original' },
+    { id: 'circle', label: 'Circle' },
+    { id: 'polaroid', label: 'Polaroid' },
+  ];
+
+const MAX_CUSTOM_STICKERS = 20;
 
 const DOODLE_COLORS = [
   { name: 'Ink', hex: '#161311' },
@@ -177,7 +196,8 @@ function strokeHitTest(
 }
 
 function getFramePreviewStyle(theme: FrameThemeDef): React.CSSProperties {
-  switch (theme.pattern) {
+  const pattern: string = theme.pattern;
+  switch (pattern) {
     case 'checkered':
       return {
         backgroundColor: '#FFF7F0',
@@ -210,6 +230,30 @@ function getFramePreviewStyle(theme: FrameThemeDef): React.CSSProperties {
         backgroundSize: '26px 10px',
         backgroundPosition: '3px 2px, calc(100% - 3px) 2px',
       };
+    case 'receipt':
+      return {
+        backgroundColor: '#F8F6F1',
+        backgroundImage:
+          'repeating-linear-gradient(180deg, transparent 0px, transparent 5px, rgba(27,25,23,0.16) 5px, rgba(27,25,23,0.16) 6px), linear-gradient(90deg, transparent 14%, rgba(27,25,23,0.62) 14%, rgba(27,25,23,0.62) 20%, transparent 20%, transparent 28%, rgba(27,25,23,0.62) 28%, rgba(27,25,23,0.62) 37%, transparent 37%, transparent 45%, rgba(27,25,23,0.62) 45%, rgba(27,25,23,0.62) 50%, transparent 50%, transparent 57%, rgba(27,25,23,0.62) 57%, rgba(27,25,23,0.62) 68%, transparent 68%, transparent 75%, rgba(27,25,23,0.62) 75%, rgba(27,25,23,0.62) 82%, transparent 82%)',
+        backgroundSize: '100% 100%, 100% 8px',
+        backgroundPosition: '0 0, 0 calc(100% - 3px)',
+        backgroundRepeat: 'no-repeat',
+        boxShadow: 'inset 0 0 0 1px #D4CFC5',
+      };
+    case 'blossom':
+      return {
+        backgroundColor: '#FDF3F5',
+        backgroundImage:
+          'radial-gradient(circle at 25% 28%, rgba(244,167,185,0.78) 0 3.2px, transparent 3.6px), radial-gradient(circle at 73% 34%, rgba(240,150,175,0.7) 0 2.8px, transparent 3.2px), radial-gradient(circle at 52% 72%, rgba(244,167,185,0.74) 0 3.4px, transparent 3.8px), radial-gradient(circle at 27% 72%, rgba(198,155,82,0.58) 0 1.4px, transparent 1.8px), linear-gradient(145deg, #FFF7F9 0%, #FBE4EA 100%)',
+        boxShadow: 'inset 0 0 0 1px #F0C7D2',
+      };
+    case 'botanical':
+      return {
+        backgroundColor: '#F4F2EC',
+        backgroundImage:
+          'radial-gradient(ellipse 3.5px 2px at 30% 30%, rgba(76,104,82,0.56) 60%, transparent 100%), radial-gradient(ellipse 2px 3.5px at 68% 42%, rgba(76,104,82,0.5) 60%, transparent 100%), radial-gradient(ellipse 3.5px 2px at 42% 68%, rgba(102,126,106,0.52) 60%, transparent 100%), linear-gradient(135deg, transparent 46%, rgba(76,104,82,0.28) 48%, rgba(76,104,82,0.28) 51%, transparent 53%), linear-gradient(180deg, #F7F5EF 0%, #EAE6DC 100%)',
+        boxShadow: 'inset 0 0 0 1px #D4D9CF',
+      };
     default:
       return {
         backgroundColor: theme.bg,
@@ -238,6 +282,15 @@ export function StripEditor({
   const [stickerCategory, setStickerCategory] = useState<
     StickerCategoryId | 'all'
   >('all');
+
+  // Custom sticker upload state
+  const [customShape, setCustomShape] =
+    useState<CustomStickerShape>('original');
+  const [uploadingSticker, setUploadingSticker] = useState(false);
+  const [stickerUploadError, setStickerUploadError] = useState<string | null>(
+    null
+  );
+  const customStickerInputRef = useRef<HTMLInputElement | null>(null);
 
   // Doodle tool state
   const [doodleColor, setDoodleColor] = useState('#161311');
@@ -516,6 +569,53 @@ export function StripEditor({
     setSelectedStickerId(newSticker.id);
   };
 
+  const customStickerCount = useMemo(
+    () => editor.stickers.filter((s) => Boolean(s.customSrc)).length,
+    [editor.stickers]
+  );
+  const reachedCustomStickerCap = customStickerCount >= MAX_CUSTOM_STICKERS;
+
+  const handleCustomStickerUpload = async (
+    e: ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    if (reachedCustomStickerCap) {
+      setStickerUploadError(
+        `Maximum of ${MAX_CUSTOM_STICKERS} custom stickers reached. Remove one on the strip to add another.`
+      );
+      return;
+    }
+
+    setStickerUploadError(null);
+    setUploadingSticker(true);
+    try {
+      const prepared = await prepareCustomSticker(file, customShape);
+      const newSticker: StickerInstance = {
+        id: `stk_${nanoid(8)}`,
+        stickerId: 'custom',
+        customSrc: prepared.dataUrl,
+        customAspect: prepared.aspect,
+        x: clamp(0.5 + (Math.random() - 0.5) * 0.22, 0.14, 0.86),
+        y: clamp(0.46 + (Math.random() - 0.5) * 0.28, 0.12, 0.84),
+        scale: 1,
+        rotation: Math.round((Math.random() - 0.5) * 16),
+      };
+      commitPatch({ type: 'sticker-add', sticker: newSticker });
+      setSelectedStickerId(newSticker.id);
+    } catch (err) {
+      setStickerUploadError(
+        err instanceof Error
+          ? err.message
+          : 'Could not prepare custom sticker. Try another image.'
+      );
+    } finally {
+      setUploadingSticker(false);
+    }
+  };
+
   // Sticker drag pointer down
   const handleStickerPointerDown = (
     e: ReactPointerEvent<HTMLDivElement>,
@@ -739,6 +839,8 @@ export function StripEditor({
 
   const stageAspect = spec.width / spec.height;
   const isWideLayout = stageAspect >= 0.85;
+  const isPressEdition =
+    editor.layout === 'newspaper-front' || editor.layout === 'magazine-cover';
 
   const dockTabs: Array<{
     id: DockTab;
@@ -977,8 +1079,13 @@ export function StripEditor({
                 }`}
               >
                 {editor.stickers.map((sticker) => {
-                  const def = getStickerById(sticker.stickerId);
-                  const aspect = def?.aspect ?? 1;
+                  const isCustom = Boolean(sticker.customSrc);
+                  const def = isCustom
+                    ? null
+                    : getStickerById(sticker.stickerId);
+                  const aspect = isCustom
+                    ? (sticker.customAspect ?? 1)
+                    : (def?.aspect ?? 1);
                   const baseUnit = Math.min(spec.width, spec.height);
                   const drawW = baseUnit * STICKER_BASE_UNIT_FRAC * sticker.scale;
                   const drawH = drawW / Math.max(0.25, aspect);
@@ -1003,6 +1110,16 @@ export function StripEditor({
                           : 'z-10 cursor-pointer rounded-xl border border-transparent hover:border-ink/25 hover:bg-ivory/10'
                       }`}
                     >
+                      {sticker.customSrc && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={sticker.customSrc}
+                          alt="Custom sticker"
+                          draggable={false}
+                          className="pointer-events-none h-full w-full select-none object-contain"
+                        />
+                      )}
+
                       {isSelected && (
                         <>
                           {/* Delete handle */}
@@ -1057,7 +1174,9 @@ export function StripEditor({
                   <div className="flex items-start gap-1.5">
                     <span className="h-3.5 w-3.5 rounded-full bg-coral ring-2 ring-ivory shadow-[0_6px_16px_-4px_rgba(217,75,56,0.5)]" />
                     <span className="rounded-full bg-ink px-2.5 py-0.5 font-mono text-[10px] font-medium whitespace-nowrap text-ivory shadow-[0_8px_18px_-6px_rgba(22,19,17,0.3)]">
-                      {partnerCursor.name || 'Partner'}
+                      {partnerCursor.city?.trim()
+                        ? `${partnerCursor.name || 'Partner'} · ${partnerCursor.city.trim()}`
+                        : partnerCursor.name || 'Partner'}
                     </span>
                   </div>
                 </div>
@@ -1118,7 +1237,7 @@ export function StripEditor({
                     <label className="mb-3 block font-mono text-[10px] font-medium tracking-[0.2em] text-muted uppercase">
                       Strip Layout
                     </label>
-                    <div className="grid grid-cols-4 gap-2">
+                    <div className="grid grid-cols-3 gap-2">
                       {LAYOUT_OPTIONS.map((opt) => {
                         const active = editor.layout === opt.id;
                         return (
@@ -1131,18 +1250,18 @@ export function StripEditor({
                                 layout: opt.id,
                               })
                             }
-                            className={`flex flex-col items-center rounded-2xl px-2 py-2.5 text-center ring-1 transition-[background-color,color,box-shadow,transform] duration-500 ease-spring active:scale-[0.97] ${
+                            className={`flex flex-col items-center justify-center rounded-2xl px-2 py-2.5 text-center ring-1 transition-[background-color,color,box-shadow,transform] duration-500 ease-spring active:scale-[0.98] ${
                               active
                                 ? 'bg-ink text-ivory ring-ink shadow-[0_12px_24px_-14px_rgba(22,19,17,0.4)]'
-                                : 'bg-cream/55 text-ink ring-ink/[0.07] hover:bg-cream hover:ring-ink/[0.16]'
+                                : 'bg-cream/55 text-ink ring-ink/[0.08] hover:bg-cream hover:ring-ink/[0.18]'
                             }`}
                           >
-                            <span className="font-mono text-xs font-semibold">
+                            <span className="whitespace-nowrap font-mono text-xs font-semibold">
                               {opt.label}
                             </span>
                             <span
-                              className={`mt-0.5 text-[10px] ${
-                                active ? 'text-ivory/75' : 'text-muted'
+                              className={`mt-0.5 whitespace-nowrap text-[10px] ${
+                                active ? 'text-ivory/80' : 'text-muted'
                               }`}
                             >
                               {opt.sub}
@@ -1376,6 +1495,105 @@ export function StripEditor({
               {/* STICKERS TAB */}
               {activeTab === 'stickers' && (
                 <>
+                  {/* Upload Custom Sticker Card */}
+                  <div className="rounded-2xl bg-cream/65 p-3.5 ring-1 ring-ink/[0.08]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[10px] font-medium tracking-[0.2em] text-ink/75 uppercase">
+                        Upload Custom Sticker
+                      </span>
+                      <span
+                        className={`font-mono text-[10px] font-medium ${
+                          reachedCustomStickerCap
+                            ? 'text-coral'
+                            : 'text-muted'
+                        }`}
+                      >
+                        {customStickerCount}/{MAX_CUSTOM_STICKERS}
+                      </span>
+                    </div>
+
+                    <div
+                      role="group"
+                      aria-label="Custom sticker shape"
+                      className="mt-2.5 grid grid-cols-3 gap-1.5"
+                    >
+                      {CUSTOM_STICKER_SHAPES.map((shape) => {
+                        const active = customShape === shape.id;
+                        return (
+                          <button
+                            key={shape.id}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => {
+                              setCustomShape(shape.id);
+                              setStickerUploadError(null);
+                            }}
+                            className={`whitespace-nowrap rounded-full px-2.5 py-1.5 text-xs font-medium ring-1 transition-[background-color,color,box-shadow,transform] duration-500 ease-spring active:scale-[0.98] ${
+                              active
+                                ? 'bg-ink text-ivory ring-ink shadow-[0_8px_18px_-10px_rgba(22,19,17,0.4)]'
+                                : 'bg-ivory text-ink ring-ink/[0.09] hover:ring-ink/[0.22]'
+                            }`}
+                          >
+                            {shape.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <input
+                      ref={customStickerInputRef}
+                      id="custom-sticker-file"
+                      type="file"
+                      accept="image/*"
+                      disabled={uploadingSticker || reachedCustomStickerCap}
+                      onChange={handleCustomStickerUpload}
+                      className="sr-only"
+                    />
+
+                    <button
+                      type="button"
+                      disabled={uploadingSticker || reachedCustomStickerCap}
+                      onClick={() => customStickerInputRef.current?.click()}
+                      className="mt-2.5 inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-full bg-ivory px-4 py-2 text-xs font-medium text-ink ring-1 ring-ink/[0.12] transition-[background-color,color,box-shadow,transform,opacity] duration-500 ease-spring hover:bg-ink hover:text-ivory hover:ring-ink active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45"
+                    >
+                      {uploadingSticker ? (
+                        <>
+                          <CircleNotch
+                            weight="light"
+                            className="h-3.5 w-3.5 animate-spin"
+                          />
+                          <span>Preparing Sticker...</span>
+                        </>
+                      ) : reachedCustomStickerCap ? (
+                        <span>Sticker Limit Reached ({MAX_CUSTOM_STICKERS}/{MAX_CUSTOM_STICKERS})</span>
+                      ) : (
+                        <>
+                          <UploadSimple
+                            weight="light"
+                            className="h-3.5 w-3.5"
+                          />
+                          <span>Upload Image Sticker</span>
+                        </>
+                      )}
+                    </button>
+
+                    {reachedCustomStickerCap && !stickerUploadError && (
+                      <p className="mt-2 text-[11px] leading-relaxed text-muted">
+                        You have placed all {MAX_CUSTOM_STICKERS} custom stickers
+                        for this strip. Remove one on the stage to upload another.
+                      </p>
+                    )}
+
+                    {stickerUploadError && (
+                      <p
+                        role="alert"
+                        className="mt-2 rounded-xl bg-coral/10 px-3 py-2 text-[11px] font-medium leading-snug text-coral ring-1 ring-coral/25"
+                      >
+                        {stickerUploadError}
+                      </p>
+                    )}
+                  </div>
+
                   <div className="flex flex-wrap gap-1.5">
                     <button
                       type="button"
@@ -1619,10 +1837,151 @@ export function StripEditor({
               {/* CAPTION TAB */}
               {activeTab === 'caption' && (
                 <>
-                  <div>
+                  {isPressEdition && (
+                    <div className="space-y-3.5 rounded-2xl bg-cream/65 p-4 ring-1 ring-ink/[0.08]">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5">
+                          <Newspaper
+                            weight="light"
+                            className="h-4 w-4 text-brass"
+                          />
+                          <span className="font-mono text-[10px] font-medium tracking-[0.2em] text-ink uppercase">
+                            Editorial Press Copy
+                          </span>
+                        </div>
+                        <span className="rounded-full bg-ivory px-2.5 py-0.5 font-mono text-[10px] text-muted ring-1 ring-ink/[0.08]">
+                          {editor.layout === 'magazine-cover'
+                            ? 'Magazine'
+                            : 'Broadsheet'}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-col gap-1.5">
+                        <label
+                          htmlFor="press-masthead-input"
+                          className="font-mono text-[10px] font-medium tracking-[0.16em] text-ink/80 uppercase"
+                        >
+                          Masthead
+                        </label>
+                        <input
+                          id="press-masthead-input"
+                          type="text"
+                          maxLength={48}
+                          value={editor.pressMasthead ?? ''}
+                          placeholder={
+                            editor.layout === 'magazine-cover'
+                              ? 'KOMA'
+                              : 'THE KOMA TIMES'
+                          }
+                          onChange={(e) =>
+                            commitPatch(
+                              {
+                                type: 'set-caption',
+                                pressMasthead: e.target.value,
+                              },
+                              false
+                            )
+                          }
+                          className="w-full rounded-xl bg-ivory px-3.5 py-2.5 text-sm font-medium text-ink ring-1 ring-ink/[0.1] transition-[background-color,box-shadow] duration-500 ease-spring placeholder:text-muted/60 focus:ring-ink/40 focus:outline-none"
+                        />
+                      </div>
+
+                      <div className="flex flex-col gap-1.5">
+                        <label
+                          htmlFor="press-headline-input"
+                          className="font-mono text-[10px] font-medium tracking-[0.16em] text-ink/80 uppercase"
+                        >
+                          Front-Page Headline
+                        </label>
+                        <input
+                          id="press-headline-input"
+                          type="text"
+                          maxLength={80}
+                          value={editor.pressHeadline ?? ''}
+                          placeholder={
+                            editor.layout === 'magazine-cover'
+                              ? 'THE DUO ISSUE'
+                              : 'CAUGHT IN THE SAME FRAME'
+                          }
+                          onChange={(e) =>
+                            commitPatch(
+                              {
+                                type: 'set-caption',
+                                pressHeadline: e.target.value,
+                              },
+                              false
+                            )
+                          }
+                          className="w-full rounded-xl bg-ivory px-3.5 py-2.5 text-sm font-medium text-ink ring-1 ring-ink/[0.1] transition-[background-color,box-shadow] duration-500 ease-spring placeholder:text-muted/60 focus:ring-ink/40 focus:outline-none"
+                        />
+                      </div>
+
+                      <div className="flex flex-col gap-1.5">
+                        <label
+                          htmlFor="press-dateline-input"
+                          className="font-mono text-[10px] font-medium tracking-[0.16em] text-ink/80 uppercase"
+                        >
+                          Dateline / Issue
+                        </label>
+                        <input
+                          id="press-dateline-input"
+                          type="text"
+                          maxLength={64}
+                          value={editor.pressDateline ?? ''}
+                          placeholder={
+                            editor.layout === 'magazine-cover'
+                              ? 'ISSUE NO. 01 · SEOUL ↔ NYC'
+                              : 'SEOUL ↔ NYC'
+                          }
+                          onChange={(e) =>
+                            commitPatch(
+                              {
+                                type: 'set-caption',
+                                pressDateline: e.target.value,
+                              },
+                              false
+                            )
+                          }
+                          className="w-full rounded-xl bg-ivory px-3.5 py-2.5 font-mono text-xs text-ink ring-1 ring-ink/[0.1] transition-[background-color,box-shadow] duration-500 ease-spring placeholder:text-muted/60 focus:ring-ink/40 focus:outline-none"
+                        />
+                      </div>
+
+                      <div className="flex flex-col gap-1.5">
+                        <label
+                          htmlFor="press-subline-input"
+                          className="font-mono text-[10px] font-medium tracking-[0.16em] text-ink/80 uppercase"
+                        >
+                          Edition Subline
+                        </label>
+                        <input
+                          id="press-subline-input"
+                          type="text"
+                          maxLength={96}
+                          value={editor.pressSubline ?? ''}
+                          placeholder={
+                            editor.layout === 'magazine-cover'
+                              ? 'EXCLUSIVE STUDIO PORTRAIT'
+                              : 'ARCHIVAL 300 DPI · KOMA AUTOMAT PRESS'
+                          }
+                          onChange={(e) =>
+                            commitPatch(
+                              {
+                                type: 'set-caption',
+                                pressSubline: e.target.value,
+                              },
+                              false
+                            )
+                          }
+                          className="w-full rounded-xl bg-ivory px-3.5 py-2.5 text-xs font-medium text-ink ring-1 ring-ink/[0.1] transition-[background-color,box-shadow] duration-500 ease-spring placeholder:text-muted/60 focus:ring-ink/40 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="flex flex-col gap-1.5">
                     <label
                       htmlFor="strip-title-input"
-                      className="mb-2 block font-mono text-[10px] font-medium tracking-[0.2em] text-muted uppercase"
+                      className="font-mono text-[10px] font-medium tracking-[0.2em] text-muted uppercase"
                     >
                       Strip Title
                     </label>

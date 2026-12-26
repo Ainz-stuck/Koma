@@ -34,7 +34,16 @@ import {
   startCameraStream,
   stopMediaStream,
 } from '@/lib/camera';
+import {
+  createFaceLandmarker,
+  type FaceLandmarkerHandle,
+} from '@/lib/faceProps';
 import { BOOTH_STYLES, getBoothStyleById } from '@/lib/presets';
+import {
+  readUserProfile,
+  writeUserProfile,
+  type UserProfile,
+} from '@/lib/profile';
 import {
   createSelfieSegmenter,
   type SelfieSegmenterHandle,
@@ -43,6 +52,7 @@ import {
   getRequiredShotCount,
   type BoothSettings,
   type BoothStyleId,
+  type FacePropId,
 } from '@/types/booth';
 
 const VALID_STYLES = new Set<BoothStyleId>(BOOTH_STYLES.map((s) => s.id));
@@ -81,6 +91,7 @@ function DuoRoomInner() {
     messages,
     createRoom,
     joinRoom,
+    updateProfile,
     updateSettings,
     swapSeats,
     setReady,
@@ -121,6 +132,61 @@ function DuoRoomInner() {
     'idle' | 'loading' | 'ready' | 'unavailable'
   >('idle');
 
+  // Local Name & City identity (hydrated from localStorage + debounced room sync)
+  const [profile, setProfile] = useState<UserProfile>({ name: '', city: '' });
+  const profileRef = useRef<UserProfile>({ name: '', city: '' });
+  const profileSyncTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const initial = readUserProfile();
+    profileRef.current = initial;
+    setProfile(initial);
+  }, []);
+
+  const flushProfileSync = useCallback(() => {
+    if (profileSyncTimerRef.current !== null) {
+      window.clearTimeout(profileSyncTimerRef.current);
+      profileSyncTimerRef.current = null;
+      updateProfile({
+        name: profileRef.current.name,
+        city: profileRef.current.city,
+      });
+    }
+  }, [updateProfile]);
+
+  const handleUpdateProfile = useCallback(
+    (next: { name: string; city: string }) => {
+      profileRef.current = next;
+      setProfile(next);
+      writeUserProfile(next);
+      if (profileSyncTimerRef.current !== null) {
+        window.clearTimeout(profileSyncTimerRef.current);
+      }
+      profileSyncTimerRef.current = window.setTimeout(() => {
+        profileSyncTimerRef.current = null;
+        updateProfile({ name: next.name, city: next.city });
+      }, 350);
+    },
+    [updateProfile]
+  );
+
+  const handleToggleReady = useCallback(
+    (ready: boolean) => {
+      flushProfileSync();
+      setReady(ready);
+    },
+    [flushProfileSync, setReady]
+  );
+
+  // Local per-person AR Face Prop landmarker
+  const [faceProp, setFaceProp] = useState<FacePropId>('none');
+  const [faceLandmarker, setFaceLandmarker] =
+    useState<FaceLandmarkerHandle | null>(null);
+  const faceLandmarkerRef = useRef<FaceLandmarkerHandle | null>(null);
+  const [faceLandmarkerStatus, setFaceLandmarkerStatus] = useState<
+    'idle' | 'loading' | 'ready' | 'unavailable'
+  >('idle');
+
   // Create or Join Duo Room on mount / code change once socket is connected
   useEffect(() => {
     if (!rawCode) return;
@@ -145,6 +211,10 @@ function DuoRoomInner() {
     let completed = false;
     setInitializingRoom(true);
 
+    const storedProfile = readUserProfile();
+    const initialName = storedProfile.name || undefined;
+    const initialCity = storedProfile.city || undefined;
+
     if (isNew) {
       const styleDef = styleParam ? getBoothStyleById(styleParam) : null;
       const initialSettings: Partial<BoothSettings> | undefined = styleDef
@@ -155,7 +225,7 @@ function DuoRoomInner() {
           }
         : undefined;
 
-      createRoom(undefined, initialSettings)
+      createRoom(initialName, initialSettings, initialCity)
         .then((created) => {
           completed = true;
           if (cancelled) return;
@@ -182,7 +252,7 @@ function DuoRoomInner() {
           }
         });
     } else {
-      joinRoom(normalized)
+      joinRoom(normalized, initialName, initialCity)
         .then((joined) => {
           completed = true;
           if (cancelled) return;
@@ -257,9 +327,13 @@ function DuoRoomInner() {
     };
   }, [requestedDeviceId, cameraAttempt, attachLocalStream]);
 
-  // Clean up media stream & segmenter on unmount
+  // Clean up media stream, profile debounce, segmenter & face landmarker on unmount
   useEffect(() => {
     return () => {
+      if (profileSyncTimerRef.current !== null) {
+        window.clearTimeout(profileSyncTimerRef.current);
+        profileSyncTimerRef.current = null;
+      }
       attachLocalStream(null);
       if (localStreamRef.current) {
         stopMediaStream(localStreamRef.current);
@@ -268,6 +342,10 @@ function DuoRoomInner() {
       if (segmenterRef.current) {
         segmenterRef.current.close();
         segmenterRef.current = null;
+      }
+      if (faceLandmarkerRef.current) {
+        faceLandmarkerRef.current.close();
+        faceLandmarkerRef.current = null;
       }
     };
   }, [attachLocalStream]);
@@ -314,6 +392,48 @@ function DuoRoomInner() {
       cancelled = true;
     };
   }, [needSegmenter]);
+
+  // Lazy-load AR FaceLandmarker only when an AR prop is selected in lobby/shooting
+  const needFaceLandmarker = Boolean(
+    room &&
+      (room.phase === 'lobby' || room.phase === 'shooting') &&
+      faceProp !== 'none'
+  );
+
+  useEffect(() => {
+    if (!needFaceLandmarker) return;
+    if (faceLandmarkerRef.current) {
+      setFaceLandmarkerStatus('ready');
+      return;
+    }
+
+    let cancelled = false;
+    setFaceLandmarkerStatus('loading');
+
+    createFaceLandmarker()
+      .then((handle) => {
+        if (cancelled) {
+          handle?.close();
+          return;
+        }
+        if (handle) {
+          faceLandmarkerRef.current = handle;
+          setFaceLandmarker(handle);
+          setFaceLandmarkerStatus('ready');
+        } else {
+          setFaceLandmarkerStatus('unavailable');
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setFaceLandmarkerStatus('unavailable');
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [needFaceLandmarker]);
 
   // Sync booth style's default filter & frame theme into shared editor when style changes
   const handleUpdateSettings = useCallback(
@@ -436,6 +556,13 @@ function DuoRoomInner() {
         onToggleMirror={() => setMirror((m) => !m)}
         segmenter={segmenter}
         segmenterStatus={segmenterStatus}
+        userName={profile.name}
+        userCity={profile.city}
+        onUpdateProfile={handleUpdateProfile}
+        faceProp={faceProp}
+        onSelectFaceProp={setFaceProp}
+        faceLandmarker={faceLandmarker}
+        faceLandmarkerStatus={faceLandmarkerStatus}
         roomCode={room.code}
         connected={connected}
         me={me}
@@ -444,7 +571,7 @@ function DuoRoomInner() {
         micEnabled={micEnabled}
         onToggleMic={toggleMic}
         onSwapSeats={swapSeats}
-        onToggleReady={setReady}
+        onToggleReady={handleToggleReady}
       />
     );
   }
@@ -460,6 +587,8 @@ function DuoRoomInner() {
         remoteStream={remoteStream}
         mirror={mirror}
         segmenter={segmenter}
+        faceProp={faceProp}
+        faceLandmarker={faceLandmarker}
         me={me}
         partner={partner}
         clockOffsetMs={clockOffsetMs}
@@ -517,7 +646,7 @@ function DuoRoomInner() {
                 />
                 <span>
                   {partner?.connected
-                    ? `Co-editing live with ${partner.name}`
+                    ? `Co-editing live with ${partner.name}${partner.city ? ` · ${partner.city}` : ''}`
                     : 'Partner disconnected — changes still save locally'}
                 </span>
               </span>

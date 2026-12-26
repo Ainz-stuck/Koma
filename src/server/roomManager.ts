@@ -1,5 +1,6 @@
 import { customAlphabet, nanoid } from 'nanoid';
 import { DUO_POSE_PROMPTS } from '@/lib/presets';
+import { buildAutoDateline, buildAutoStripTitle } from '@/lib/profile';
 import {
   applyEditorPatch,
   createDefaultBoothSettings,
@@ -15,6 +16,7 @@ import {
   type FrameThemeId,
   type LayoutId,
   type Participant,
+  type PoseGuideId,
   type RoomPhase,
   type RoomState,
   type SplitSceneId,
@@ -38,6 +40,8 @@ const VALID_LAYOUTS = new Set<LayoutId>([
   'grid-2x2',
   'strip-1x3',
   'polaroid-1x1',
+  'newspaper-front',
+  'magazine-cover',
 ]);
 const VALID_CAPTURE_MODES = new Set<CaptureMode>(['6-pick-4', 'direct']);
 const VALID_PHASES = new Set<RoomPhase>([
@@ -74,7 +78,21 @@ const VALID_FRAMES = new Set<FrameThemeId>([
   'velvet-gold',
   'y2k-chrome',
   'polaroid-paper',
+  'thermal-receipt',
+  'cherry-blossom',
+  'pressed-botanical',
 ]);
+const VALID_POSE_GUIDES = new Set<PoseGuideId>([
+  'none',
+  'half-heart',
+  'pinky-promise',
+  'cheers',
+  'back-to-back',
+]);
+
+const CUSTOM_STICKER_SRC_RE = /^data:image\/(?:png|webp|jpeg);base64,/i;
+const MAX_CUSTOM_STICKER_SRC_LEN = 160_000;
+const MAX_CUSTOM_STICKERS = 20;
 
 export const DEFAULT_MAX_ROOMS = 500;
 
@@ -170,6 +188,12 @@ export function sanitizeParticipantName(
   return cleaned.length > 0 ? cleaned : fallback;
 }
 
+export function sanitizeCity(city: unknown): string | undefined {
+  if (typeof city !== 'string') return undefined;
+  const cleaned = city.replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, 32);
+  return cleaned.length > 0 ? cleaned : undefined;
+}
+
 export function sanitizeBoothSettingsPatch(
   patch: unknown
 ): Partial<BoothSettings> {
@@ -204,6 +228,12 @@ export function sanitizeBoothSettingsPatch(
   if (typeof raw.useAiBg === 'boolean') {
     out.useAiBg = raw.useAiBg;
   }
+  if (
+    typeof raw.poseGuide === 'string' &&
+    VALID_POSE_GUIDES.has(raw.poseGuide as PoseGuideId)
+  ) {
+    out.poseGuide = raw.poseGuide as PoseGuideId;
+  }
   return out;
 }
 
@@ -219,6 +249,18 @@ function isValidCaptionFont(value: unknown): boolean {
   return value === 'serif' || value === 'handwritten' || value === 'mono';
 }
 
+function isValidCustomSrc(value: unknown): boolean {
+  return (
+    typeof value === 'string' &&
+    value.length <= MAX_CUSTOM_STICKER_SRC_LEN &&
+    CUSTOM_STICKER_SRC_RE.test(value)
+  );
+}
+
+function isValidCustomAspect(value: unknown): boolean {
+  return isFiniteNum(value) && value >= 0.25 && value <= 4;
+}
+
 function isValidSticker(value: unknown): boolean {
   if (!value || typeof value !== 'object') return false;
   const s = value as Record<string, unknown>;
@@ -232,7 +274,9 @@ function isValidSticker(value: unknown): boolean {
     isFiniteNum(s.x) &&
     isFiniteNum(s.y) &&
     isFiniteNum(s.scale) &&
-    isFiniteNum(s.rotation)
+    isFiniteNum(s.rotation) &&
+    (s.customSrc === undefined || isValidCustomSrc(s.customSrc)) &&
+    (s.customAspect === undefined || isValidCustomAspect(s.customAspect))
   );
 }
 
@@ -281,7 +325,15 @@ export function isValidEditorPatch(patch: unknown): patch is EditorPatch {
         (p.title === undefined || (typeof p.title === 'string' && p.title.length <= 200)) &&
         (p.showDate === undefined || typeof p.showDate === 'boolean') &&
         (p.dateText === undefined || (typeof p.dateText === 'string' && p.dateText.length <= 64)) &&
-        (p.captionFont === undefined || isValidCaptionFont(p.captionFont))
+        (p.captionFont === undefined || isValidCaptionFont(p.captionFont)) &&
+        (p.pressMasthead === undefined ||
+          (typeof p.pressMasthead === 'string' && p.pressMasthead.length <= 48)) &&
+        (p.pressHeadline === undefined ||
+          (typeof p.pressHeadline === 'string' && p.pressHeadline.length <= 80)) &&
+        (p.pressDateline === undefined ||
+          (typeof p.pressDateline === 'string' && p.pressDateline.length <= 64)) &&
+        (p.pressSubline === undefined ||
+          (typeof p.pressSubline === 'string' && p.pressSubline.length <= 96))
       );
     case 'sticker-add':
       return isValidSticker(p.sticker);
@@ -297,7 +349,9 @@ export function isValidEditorPatch(patch: unknown): patch is EditorPatch {
         (c.x === undefined || isFiniteNum(c.x)) &&
         (c.y === undefined || isFiniteNum(c.y)) &&
         (c.scale === undefined || isFiniteNum(c.scale)) &&
-        (c.rotation === undefined || isFiniteNum(c.rotation))
+        (c.rotation === undefined || isFiniteNum(c.rotation)) &&
+        (c.customSrc === undefined || isValidCustomSrc(c.customSrc)) &&
+        (c.customAspect === undefined || isValidCustomAspect(c.customAspect))
       );
     }
     case 'sticker-remove':
@@ -324,6 +378,9 @@ export function isValidEditorPatch(patch: unknown): patch is EditorPatch {
         Array.isArray(st.stickers) &&
         st.stickers.length <= 100 &&
         st.stickers.every(isValidSticker) &&
+        st.stickers.filter(
+          (s) => (s as Record<string, unknown>).customSrc !== undefined
+        ).length <= MAX_CUSTOM_STICKERS &&
         Array.isArray(st.doodles) &&
         st.doodles.length <= 200 &&
         st.doodles.every(isValidDoodleStroke) &&
@@ -332,11 +389,35 @@ export function isValidEditorPatch(patch: unknown): patch is EditorPatch {
         typeof st.showDate === 'boolean' &&
         typeof st.dateText === 'string' &&
         st.dateText.length <= 64 &&
-        isValidCaptionFont(st.captionFont)
+        isValidCaptionFont(st.captionFont) &&
+        (st.pressMasthead === undefined ||
+          (typeof st.pressMasthead === 'string' && st.pressMasthead.length <= 48)) &&
+        (st.pressHeadline === undefined ||
+          (typeof st.pressHeadline === 'string' && st.pressHeadline.length <= 80)) &&
+        (st.pressDateline === undefined ||
+          (typeof st.pressDateline === 'string' && st.pressDateline.length <= 64)) &&
+        (st.pressSubline === undefined ||
+          (typeof st.pressSubline === 'string' && st.pressSubline.length <= 96))
       );
     }
     default:
       return false;
+  }
+}
+
+function applyAutoPressIdentity(state: RoomState): void {
+  const ordered = [...state.participants].sort((a, b) => a.seat - b.seat);
+  if (state.editor.title === 'KOMA STUDIO') {
+    const autoTitle = buildAutoStripTitle(ordered);
+    if (autoTitle !== 'KOMA STUDIO') {
+      state.editor = { ...state.editor, title: autoTitle };
+    }
+  }
+  if (!state.editor.pressDateline) {
+    const autoDateline = buildAutoDateline(ordered);
+    if (autoDateline) {
+      state.editor = { ...state.editor, pressDateline: autoDateline };
+    }
   }
 }
 
@@ -404,7 +485,8 @@ export class RoomManager {
   createRoom(
     hostId: string,
     hostName?: string,
-    settingsPatch?: Partial<BoothSettings>
+    settingsPatch?: Partial<BoothSettings>,
+    hostCity?: string
   ): RoomState {
     if (this.rooms.size >= this.maxRooms) {
       this.cleanupDisconnectedRooms();
@@ -419,9 +501,11 @@ export class RoomManager {
       sanitizeBoothSettingsPatch(settingsPatch)
     );
     const editor = createDefaultEditorState({ layout: settings.layout });
+    const cleanedCity = sanitizeCity(hostCity);
     const host: Participant = {
       id: hostId,
       name: sanitizeParticipantName(hostName, 'Host'),
+      ...(cleanedCity ? { city: cleanedCity } : {}),
       seat: 0,
       ready: false,
       connected: true,
@@ -443,7 +527,12 @@ export class RoomManager {
     return state;
   }
 
-  joinRoom(code: string, participantId: string, name?: string): JoinRoomResult {
+  joinRoom(
+    code: string,
+    participantId: string,
+    name?: string,
+    city?: string
+  ): JoinRoomResult {
     const normalized = normalizeRoomCode(code);
     if (!ROOM_CODE_RE.test(normalized)) {
       return { ok: false, error: 'INVALID_CODE' };
@@ -462,6 +551,10 @@ export class RoomManager {
       if (typeof name === 'string' && name.trim().length > 0) {
         existing.name = sanitizeParticipantName(name, existing.name);
       }
+      const cleanedCity = sanitizeCity(city);
+      if (cleanedCity) {
+        existing.city = cleanedCity;
+      }
       state.updatedAt = now;
       return { ok: true, room: state, participant: existing, rejoined: true };
     }
@@ -472,9 +565,11 @@ export class RoomManager {
 
     const seat: 0 | 1 = state.participants.some((p) => p.seat === 0) ? 1 : 0;
     const fallbackName = seat === 0 ? 'Host' : 'Guest';
+    const cleanedCity = sanitizeCity(city);
     const participant: Participant = {
       id: participantId,
       name: sanitizeParticipantName(name, fallbackName),
+      ...(cleanedCity ? { city: cleanedCity } : {}),
       seat,
       ready: false,
       connected: true,
@@ -483,6 +578,38 @@ export class RoomManager {
     state.participants.push(participant);
     state.updatedAt = now;
     return { ok: true, room: state, participant, rejoined: false };
+  }
+
+  updateParticipantProfile(
+    code: string,
+    participantId: string,
+    profile: { name?: unknown; city?: unknown }
+  ): RoomState | null {
+    const entry = this.getInternal(code);
+    if (!entry) return null;
+
+    const participant = entry.state.participants.find(
+      (p) => p.id === participantId
+    );
+    if (!participant) return null;
+
+    if (profile && typeof profile === 'object') {
+      if (profile.name !== undefined && typeof profile.name === 'string') {
+        const fallbackName = participant.seat === 0 ? 'Host' : 'Guest';
+        participant.name = sanitizeParticipantName(profile.name, fallbackName);
+      }
+      if (profile.city !== undefined) {
+        const cleanedCity = sanitizeCity(profile.city);
+        if (cleanedCity) {
+          participant.city = cleanedCity;
+        } else {
+          delete participant.city;
+        }
+      }
+    }
+
+    entry.state.updatedAt = this.now();
+    return entry.state;
   }
 
   leaveRoom(
@@ -737,6 +864,7 @@ export class RoomManager {
         state.phase = 'editing';
         state.selectedIndices = state.shots.map((s) => s.index);
       }
+      applyAutoPressIdentity(state);
       entry.session.pendingFrames.clear();
     }
 
@@ -771,6 +899,7 @@ export class RoomManager {
         state.phase = 'editing';
         state.selectedIndices = state.shots.slice(0, required).map((s) => s.index);
       }
+      applyAutoPressIdentity(state);
     }
 
     state.updatedAt = this.now();
@@ -859,6 +988,43 @@ export class RoomManager {
   applyPatch(code: string, patch: EditorPatch): RoomState | null {
     const entry = this.getInternal(code);
     if (!entry) return null;
+
+    if (patch.type === 'sticker-add' && patch.sticker.customSrc !== undefined) {
+      const existing = entry.state.editor.stickers.find(
+        (s) => s.id === patch.sticker.id
+      );
+      const addsNewCustom = !existing || existing.customSrc === undefined;
+      if (addsNewCustom) {
+        const customCount = entry.state.editor.stickers.filter(
+          (s) => s.customSrc !== undefined
+        ).length;
+        if (customCount >= MAX_CUSTOM_STICKERS) {
+          return null;
+        }
+      }
+    } else if (
+      patch.type === 'sticker-update' &&
+      patch.changes.customSrc !== undefined
+    ) {
+      const existing = entry.state.editor.stickers.find(
+        (s) => s.id === patch.id
+      );
+      if (existing && existing.customSrc === undefined) {
+        const customCount = entry.state.editor.stickers.filter(
+          (s) => s.customSrc !== undefined
+        ).length;
+        if (customCount >= MAX_CUSTOM_STICKERS) {
+          return null;
+        }
+      }
+    } else if (patch.type === 'replace-state') {
+      const customCount = patch.state.stickers.filter(
+        (s) => s.customSrc !== undefined
+      ).length;
+      if (customCount > MAX_CUSTOM_STICKERS) {
+        return null;
+      }
+    }
 
     entry.state.editor = applyEditorPatch(entry.state.editor, patch);
     if (patch.type === 'set-layout') {

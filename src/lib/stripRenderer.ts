@@ -128,6 +128,39 @@ export function getLayoutSpec(layout: LayoutId): LayoutSpec {
         slots: [{ x: padding, y: padding, w, h }],
       };
     }
+
+    case 'newspaper-front': {
+      const width = 1600;
+      const height = 2400;
+      const padding = 88;
+      const gap = 44;
+      const footerHeight = 330;
+      return {
+        width,
+        height,
+        padding,
+        gap,
+        footerHeight,
+        slots: [
+          { x: 88, y: 468, w: 1424, h: 900 },
+          { x: 88, y: 1412, w: 690, h: 560 },
+          { x: 822, y: 1412, w: 690, h: 560 },
+        ],
+      };
+    }
+
+    case 'magazine-cover': {
+      const width = 1600;
+      const height = 2200;
+      return {
+        width,
+        height,
+        padding: 0,
+        gap: 0,
+        footerHeight: 0,
+        slots: [{ x: 0, y: 0, w: 1600, h: 2200 }],
+      };
+    }
   }
 }
 
@@ -458,6 +491,416 @@ export function getShotSourcesForRender(
   };
 }
 
+function drawDoubleRule(
+  ctx: CanvasRenderingContext2D,
+  x1: number,
+  x2: number,
+  y: number,
+  color: string,
+  thickFirst = true
+): void {
+  const y1 = y;
+  const y2 = y + 9;
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = thickFirst ? 5 : 1.5;
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y1);
+  ctx.stroke();
+
+  ctx.lineWidth = thickFirst ? 1.5 : 5;
+  ctx.beginPath();
+  ctx.moveTo(x1, y2);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawTrackedCenteredText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  cx: number,
+  cy: number,
+  maxWidth: number,
+  tracking: number
+): void {
+  if (!text) return;
+  const chars = Array.from(text);
+  if (tracking <= 0 || chars.length <= 1) {
+    ctx.textAlign = 'center';
+    ctx.fillText(text, cx, cy, maxWidth);
+    return;
+  }
+
+  const widths = chars.map((ch) => ctx.measureText(ch).width);
+  const rawTotal =
+    widths.reduce((sum, w) => sum + w, 0) + tracking * (chars.length - 1);
+
+  if (rawTotal > maxWidth) {
+    // Fall back to standard fitted centered text without overflow
+    ctx.textAlign = 'center';
+    ctx.fillText(text, cx, cy, maxWidth);
+    return;
+  }
+
+  ctx.save();
+  ctx.textAlign = 'left';
+  let cursorX = cx - rawTotal / 2;
+  for (let i = 0; i < chars.length; i++) {
+    ctx.fillText(chars[i], cursorX, cy);
+    cursorX += widths[i] + tracking;
+  }
+  ctx.restore();
+}
+
+function wrapEditorialLines(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  maxLines = 2
+): string[] {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [];
+  if (maxLines <= 1) return [words.join(' ')];
+
+  const lines: string[] = [];
+  let current = words[0];
+
+  for (let i = 1; i < words.length; i++) {
+    const candidate = `${current} ${words[i]}`;
+    if (ctx.measureText(candidate).width <= maxWidth) {
+      current = candidate;
+    } else if (lines.length < maxLines - 1) {
+      lines.push(current);
+      current = words[i];
+    } else {
+      current = candidate;
+    }
+  }
+  lines.push(current);
+  return lines;
+}
+
+function drawNewspaperPressChrome(
+  ctx: CanvasRenderingContext2D,
+  spec: LayoutSpec,
+  editor: EditorState,
+  theme: ReturnType<typeof getFrameThemeById>
+): void {
+  const serifFamily = resolveCaptionFontFamily('serif');
+  const monoFamily = resolveCaptionFontFamily('mono');
+  const leftX = spec.padding;
+  const rightX = spec.width - spec.padding;
+  const innerW = rightX - leftX;
+  const centerX = spec.width / 2;
+
+  const ink = theme.textColor;
+  const mutedInk = theme.mutedTextColor;
+
+  ctx.save();
+
+  // Top thick+thin double rule framing the masthead band
+  drawDoubleRule(ctx, leftX, rightX, 84, ink, true);
+
+  // Dateline rail
+  const dateline = (editor.pressDateline?.trim() || 'SPECIAL EDITION').toUpperCase();
+  const dateLabel =
+    editor.showDate && editor.dateText.trim()
+      ? editor.dateText.trim()
+      : 'ARCHIVE EDITION';
+
+  ctx.fillStyle = mutedInk;
+  ctx.font = `600 24px ${monoFamily}`;
+  ctx.textBaseline = 'middle';
+
+  ctx.textAlign = 'left';
+  ctx.fillText(dateline, leftX, 122, innerW * 0.44);
+
+  ctx.textAlign = 'center';
+  ctx.fillText('VOL. I · NO. 01', centerX, 122, innerW * 0.24);
+
+  ctx.textAlign = 'right';
+  ctx.fillText(dateLabel, rightX, 122, innerW * 0.3);
+
+  // Thin rule below dateline rail
+  ctx.strokeStyle = ink;
+  ctx.globalAlpha = 0.35;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(leftX, 148);
+  ctx.lineTo(rightX, 148);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+
+  // Towering serif masthead
+  const masthead = (editor.pressMasthead?.trim() || 'THE KOMA TIMES').toUpperCase();
+  ctx.fillStyle = ink;
+  ctx.font = `700 108px ${serifFamily}`;
+  ctx.textBaseline = 'middle';
+  drawTrackedCenteredText(ctx, masthead, centerX, 224, innerW, 5);
+
+  // Thin+thick double rule below masthead
+  drawDoubleRule(ctx, leftX, rightX, 294, ink, false);
+
+  // Bold front-page headline
+  const headline = (
+    editor.pressHeadline?.trim() ||
+    editor.title.trim() ||
+    'CAUGHT IN THE SAME FRAME'
+  ).toUpperCase();
+  ctx.fillStyle = ink;
+  let headlineSize = 66;
+  ctx.font = `700 ${headlineSize}px ${serifFamily}`;
+  if (ctx.measureText(headline).width > innerW) {
+    headlineSize = 54;
+    ctx.font = `700 ${headlineSize}px ${serifFamily}`;
+  }
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(headline, centerX, 378, innerW);
+
+  // Hairline editorial rule above lead photo
+  ctx.strokeStyle = ink;
+  ctx.globalAlpha = 0.28;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(leftX, 444);
+  ctx.lineTo(rightX, 444);
+  ctx.stroke();
+
+  // Horizontal rule between hero lead photo (Slot 0) and column photos (Slots 1 & 2)
+  ctx.beginPath();
+  ctx.moveTo(leftX, 1390);
+  ctx.lineTo(rightX, 1390);
+  ctx.stroke();
+
+  // Hairline vertical column divider between Slot 1 & Slot 2
+  const colDividerX = spec.width / 2;
+  ctx.globalAlpha = 0.42;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(colDividerX, 1412);
+  ctx.lineTo(colDividerX, 1972);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+
+  // Pull-quote / colophon footer below slots 1-2
+  drawDoubleRule(ctx, leftX, rightX, 2020, ink, false);
+
+  const subline =
+    editor.pressSubline?.trim() || 'ARCHIVAL 300 DPI · KOMA AUTOMAT PRESS';
+  ctx.fillStyle = ink;
+  ctx.font = `italic 500 38px ${serifFamily}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(subline, centerX, 2116, innerW - 40);
+
+  // Colophon micro rail
+  ctx.strokeStyle = ink;
+  ctx.globalAlpha = 0.25;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(leftX, 2192);
+  ctx.lineTo(rightX, 2192);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+
+  ctx.fillStyle = mutedInk;
+  ctx.font = `500 21px ${monoFamily}`;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillText('PRINTED AT KOMA STUDIO', leftX, 2236, innerW * 0.42);
+  ctx.textAlign = 'center';
+  ctx.fillText('◆', centerX, 2236);
+  ctx.textAlign = 'right';
+  ctx.fillText('300 DPI ARCHIVAL EDITION', rightX, 2236, innerW * 0.42);
+
+  // Bottom double editorial rule
+  drawDoubleRule(ctx, leftX, rightX, 2298, ink, false);
+
+  ctx.restore();
+}
+
+function drawMagazineCoverChrome(
+  ctx: CanvasRenderingContext2D,
+  spec: LayoutSpec,
+  editor: EditorState
+): void {
+  const serifFamily = resolveCaptionFontFamily('serif');
+  const monoFamily = resolveCaptionFontFamily('mono');
+  const marginX = 88;
+  const innerW = spec.width - marginX * 2;
+  const centerX = spec.width / 2;
+
+  ctx.save();
+
+  // Subtle dark editorial top & bottom contrast scrim gradients for guaranteed legibility
+  const topScrim = ctx.createLinearGradient(0, 0, 0, 560);
+  topScrim.addColorStop(0, 'rgba(12, 10, 9, 0.58)');
+  topScrim.addColorStop(0.55, 'rgba(12, 10, 9, 0.22)');
+  topScrim.addColorStop(1, 'rgba(12, 10, 9, 0)');
+  ctx.fillStyle = topScrim;
+  ctx.fillRect(0, 0, spec.width, 560);
+
+  const bottomScrim = ctx.createLinearGradient(0, 1380, 0, spec.height);
+  bottomScrim.addColorStop(0, 'rgba(12, 10, 9, 0)');
+  bottomScrim.addColorStop(0.46, 'rgba(12, 10, 9, 0.34)');
+  bottomScrim.addColorStop(1, 'rgba(12, 10, 9, 0.78)');
+  ctx.fillStyle = bottomScrim;
+  ctx.fillRect(0, 1380, spec.width, spec.height - 1380);
+
+  // Issue & date rail across very top
+  const dateline = (editor.pressDateline?.trim() || 'ISSUE NO. 01').toUpperCase();
+  const dateLabel =
+    editor.showDate && editor.dateText.trim()
+      ? editor.dateText.trim()
+      : 'COLLECTOR EDITION';
+
+  ctx.fillStyle = 'rgba(250, 247, 240, 0.9)';
+  ctx.font = `600 24px ${monoFamily}`;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillText(dateline, marginX, 64, innerW * 0.56);
+
+  ctx.textAlign = 'right';
+  ctx.fillText(dateLabel, spec.width - marginX, 64, innerW * 0.4);
+
+  // Crisp top hairline beneath issue rail
+  ctx.strokeStyle = 'rgba(250, 247, 240, 0.42)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(marginX, 92);
+  ctx.lineTo(spec.width - marginX, 92);
+  ctx.stroke();
+
+  // Towering high-fashion serif masthead across top (y ≈ 185)
+  const masthead = (editor.pressMasthead?.trim() || 'KOMA').toUpperCase();
+  ctx.save();
+  ctx.fillStyle = '#FAF7F0';
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.32)';
+  ctx.shadowBlur = 20;
+  ctx.shadowOffsetY = 5;
+  const mastheadFontSize = masthead.length <= 6 ? 196 : masthead.length <= 12 ? 148 : 112;
+  const mastheadTracking = masthead.length <= 6 ? 34 : masthead.length <= 12 ? 12 : 4;
+  ctx.font = `700 ${mastheadFontSize}px ${serifFamily}`;
+  ctx.textBaseline = 'middle';
+  drawTrackedCenteredText(ctx, masthead, centerX, 185, innerW, mastheadTracking);
+  ctx.restore();
+
+  // Lower-left third editorial headline & subline stack (clear of lower-right barcode box)
+  const barcodeW = 276;
+  const barcodeH = 196;
+  const barcodeX = spec.width - marginX - barcodeW; // 1236
+  const barcodeY = spec.height - marginX - barcodeH; // 1916
+  const coverTextMaxW = barcodeX - marginX - 64; // 1084
+
+  const headline = (
+    editor.pressHeadline?.trim() ||
+    editor.title.trim() ||
+    'THE DUO ISSUE'
+  ).toUpperCase();
+  const subline = (
+    editor.pressSubline?.trim() || 'EXCLUSIVE STUDIO PORTRAIT'
+  ).toUpperCase();
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.38)';
+  ctx.shadowBlur = 14;
+  ctx.shadowOffsetY = 3;
+
+  // Editorial champagne-gold kicker rule
+  ctx.fillStyle = '#E2BA72';
+  ctx.fillRect(marginX, 1742, 72, 5);
+
+  let headlineFontSize = 84;
+  ctx.font = `700 ${headlineFontSize}px ${serifFamily}`;
+  let lines = wrapEditorialLines(ctx, headline, coverTextMaxW, 2);
+  if (lines.some((line) => ctx.measureText(line).width > coverTextMaxW)) {
+    headlineFontSize = 68;
+    ctx.font = `700 ${headlineFontSize}px ${serifFamily}`;
+    lines = wrapEditorialLines(ctx, headline, coverTextMaxW, 2);
+  }
+
+  ctx.fillStyle = '#FAF7F0';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  const lineHeight = Math.round(headlineFontSize * 1.08);
+  const headlineStartY = lines.length === 1 ? 1820 : 1776;
+  lines.forEach((line, idx) => {
+    ctx.fillText(line, marginX, headlineStartY + idx * lineHeight, coverTextMaxW);
+  });
+
+  // Cover subline & micro colophon
+  const sublineY = headlineStartY + lines.length * lineHeight + 24;
+  ctx.fillStyle = 'rgba(250, 246, 238, 0.9)';
+  ctx.font = `600 26px ${monoFamily}`;
+  ctx.fillText(subline, marginX, sublineY, coverTextMaxW);
+
+  ctx.fillStyle = 'rgba(250, 246, 238, 0.65)';
+  ctx.font = `500 20px ${monoFamily}`;
+  ctx.fillText('KOMA AUTOMAT  ·  ARCHIVAL 300 DPI', marginX, 2088, coverTextMaxW);
+  ctx.restore();
+
+  // Crisp white-backed monochrome EAN magazine barcode box in lower-right corner
+  ctx.save();
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.28)';
+  ctx.shadowBlur = 18;
+  ctx.shadowOffsetY = 4;
+  ctx.fillStyle = '#FAF8F4';
+  ctx.fillRect(barcodeX, barcodeY, barcodeW, barcodeH);
+  ctx.restore();
+
+  ctx.strokeStyle = 'rgba(24, 21, 18, 0.18)';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(barcodeX, barcodeY, barcodeW, barcodeH);
+
+  // Barcode header rail
+  ctx.fillStyle = '#181512';
+  ctx.font = `700 16px ${monoFamily}`;
+  ctx.textBaseline = 'top';
+  ctx.textAlign = 'left';
+  ctx.fillText('KOMA PRESS', barcodeX + 18, barcodeY + 14);
+  ctx.textAlign = 'right';
+  ctx.fillText('01', barcodeX + barcodeW - 18, barcodeY + 14);
+
+  // EAN-13 style monochrome vertical bars with taller left/center/right guard bars
+  const eanWeights = [
+    1, 1, 1, // left guard (0..2)
+    2, 1, 2, 2, 1, 1, 3, 1, 2, 1, 1, 2, 2, 1, 1, 3, 1, 1, 2, 1, // left digits
+    1, 1, 1, 1, 1, // center guard (23..27)
+    1, 2, 1, 2, 2, 1, 1, 3, 1, 2, 1, 1, 2, 2, 1, 1, 2, 1, 3, 1, // right digits
+    1, 1, 1, // right guard (48..50)
+  ];
+  const barAreaX = barcodeX + 18;
+  const barAreaY = barcodeY + 42;
+  const barAreaW = barcodeW - 36;
+  const barNormalH = 104;
+  const barGuardH = 116;
+  const totalUnits = eanWeights.reduce((acc, w) => acc + w, 0);
+  const unitW = barAreaW / totalUnits;
+
+  let bx = barAreaX;
+  ctx.fillStyle = '#181512';
+  for (let i = 0; i < eanWeights.length; i++) {
+    const w = eanWeights[i] * unitW;
+    const isGuard = i <= 2 || (i >= 23 && i <= 27) || i >= 48;
+    if (i % 2 === 0) {
+      ctx.fillRect(bx, barAreaY, Math.max(1, w), isGuard ? barGuardH : barNormalH);
+    }
+    bx += w;
+  }
+
+  // EAN digits along bottom of card
+  ctx.fillStyle = '#181512';
+  ctx.font = `600 17px ${monoFamily}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'bottom';
+  ctx.fillText('9 772026 042108', barcodeX + barcodeW / 2, barcodeY + barcodeH - 12);
+
+  ctx.restore();
+}
+
 /**
  * Deterministic high-resolution Canvas 2D strip renderer used by live preview,
  * HD PNG, Phone Lockscreen, 4x6 Print Sheet, Animated GIF, and Live WebM.
@@ -499,11 +942,20 @@ export async function renderStripToCanvas(
       })
     ),
     Promise.all(
-      editor.stickers.map(async (st) => ({
-        instance: st,
-        def: getStickerById(st.stickerId),
-        img: await loadStickerImage(st.stickerId),
-      }))
+      editor.stickers.map(async (st) => {
+        if (st.customSrc) {
+          return {
+            instance: st,
+            def: undefined,
+            img: await loadImage(st.customSrc),
+          };
+        }
+        return {
+          instance: st,
+          def: getStickerById(st.stickerId),
+          img: await loadStickerImage(st.stickerId),
+        };
+      })
     ),
   ]);
 
@@ -518,14 +970,43 @@ export async function renderStripToCanvas(
   ctx.save();
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
 
-  // 1. Frame theme background
+  // 1. Frame theme background (use warm newsprint base for newspaper-front when ivory-classic default)
+  const effectiveTheme =
+    editor.layout === 'newspaper-front' &&
+    editor.frameTheme === 'ivory-classic' &&
+    !editor.customFrameColor
+      ? { ...theme, bg: '#F3EFE6', borderColor: '#D6CFC1' }
+      : theme;
+
   drawFrameBackground(
     ctx,
     spec.width,
     spec.height,
-    theme,
+    effectiveTheme,
     editor.customFrameColor
   );
+
+  if (
+    editor.layout === 'newspaper-front' &&
+    editor.frameTheme === 'ivory-classic' &&
+    !editor.customFrameColor
+  ) {
+    // Subtle deterministic newsprint fiber texture
+    let seed = 6203;
+    const rand = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+    ctx.save();
+    ctx.fillStyle = 'rgba(92, 82, 68, 0.055)';
+    for (let i = 0; i < 360; i++) {
+      const fx = rand() * spec.width;
+      const fy = rand() * spec.height;
+      const fw = 1 + rand() * 2.2;
+      ctx.fillRect(fx, fy, fw, fw * 0.7);
+    }
+    ctx.restore();
+  }
 
   // 2. Photo slots with filter, overlay tint, vignette & deterministic grain
   const grainStrength = Math.min(
@@ -600,24 +1081,38 @@ export async function renderStripToCanvas(
 
     ctx.restore();
 
-    // Subtle crisp frame inset border
-    ctx.save();
-    ctx.strokeStyle = 'rgba(24, 21, 18, 0.14)';
-    ctx.lineWidth = Math.max(2, spec.width * 0.002);
-    ctx.strokeRect(slot.x, slot.y, slot.w, slot.h);
-    ctx.restore();
+    // Subtle crisp frame inset border (skip on full-bleed magazine cover)
+    if (editor.layout !== 'magazine-cover') {
+      ctx.save();
+      ctx.strokeStyle =
+        editor.layout === 'newspaper-front'
+          ? 'rgba(24, 21, 18, 0.26)'
+          : 'rgba(24, 21, 18, 0.14)';
+      ctx.lineWidth = Math.max(2, spec.width * 0.002);
+      ctx.strokeRect(slot.x, slot.y, slot.w, slot.h);
+      ctx.restore();
+    }
   });
 
-  // 3. Freehand doodles (normalized 0..1)
+  // 3. Editorial Press layouts render typography, rules & cover chrome beneath doodles/stickers
+  if (editor.layout === 'newspaper-front') {
+    drawNewspaperPressChrome(ctx, spec, editor, effectiveTheme);
+  } else if (editor.layout === 'magazine-cover') {
+    drawMagazineCoverChrome(ctx, spec, editor);
+  }
+
+  // 4. Freehand doodles (normalized 0..1) — always above press chrome
   for (const stroke of editor.doodles) {
     drawDoodleStroke(ctx, stroke, spec.width, spec.height);
   }
 
-  // 4. Vector stickers (normalized x/y, scale, rotation in degrees)
+  // 5. Vector & custom uploaded stickers (normalized x/y, scale, rotation in degrees) — always above press chrome
   const baseUnit = Math.min(spec.width, spec.height);
   for (const { instance, def, img } of loadedStickers) {
     if (!img) continue;
-    const aspect = def?.aspect ?? (img.naturalWidth / Math.max(1, img.naturalHeight));
+    const aspect = instance.customSrc
+      ? (instance.customAspect ?? img.naturalWidth / Math.max(1, img.naturalHeight))
+      : (def?.aspect ?? img.naturalWidth / Math.max(1, img.naturalHeight));
     const drawW = baseUnit * 0.22 * instance.scale;
     const drawH = drawW / Math.max(0.25, aspect);
 
@@ -628,51 +1123,56 @@ export async function renderStripToCanvas(
     ctx.restore();
   }
 
-  // 5. Footer title & date stamp
-  const footerTop = spec.height - spec.footerHeight;
-  const centerX = spec.width / 2;
-  const fontFamily = resolveCaptionFontFamily(editor.captionFont);
-  const titleText = editor.title.trim();
-  const dateText = editor.showDate ? editor.dateText.trim() : '';
+  // 6. Standard centered footer title & date stamp (skipped for editorial press layouts)
+  if (
+    editor.layout !== 'newspaper-front' &&
+    editor.layout !== 'magazine-cover'
+  ) {
+    const footerTop = spec.height - spec.footerHeight;
+    const centerX = spec.width / 2;
+    const fontFamily = resolveCaptionFontFamily(editor.captionFont);
+    const titleText = editor.title.trim();
+    const dateText = editor.showDate ? editor.dateText.trim() : '';
 
-  const baseTitleSize = Math.round(
-    editor.layout === 'polaroid-1x1'
-      ? 92
-      : editor.layout === 'grid-2x2'
-        ? 86
-        : 64
-  );
-  const titleSize =
-    editor.captionFont === 'handwritten'
-      ? Math.round(baseTitleSize * 1.24)
-      : editor.captionFont === 'mono'
-        ? Math.round(baseTitleSize * 0.84)
-        : baseTitleSize;
-  const dateSize = Math.round(baseTitleSize * 0.48);
+    const baseTitleSize = Math.round(
+      editor.layout === 'polaroid-1x1'
+        ? 92
+        : editor.layout === 'grid-2x2'
+          ? 86
+          : 64
+    );
+    const titleSize =
+      editor.captionFont === 'handwritten'
+        ? Math.round(baseTitleSize * 1.24)
+        : editor.captionFont === 'mono'
+          ? Math.round(baseTitleSize * 0.84)
+          : baseTitleSize;
+    const dateSize = Math.round(baseTitleSize * 0.48);
 
-  ctx.save();
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
 
-  const maxCaptionWidth = spec.width - spec.padding * 2;
-  if (titleText && dateText) {
-    ctx.fillStyle = theme.textColor;
-    ctx.font = `600 ${titleSize}px ${fontFamily}`;
-    ctx.fillText(titleText, centerX, footerTop + spec.footerHeight * 0.42, maxCaptionWidth);
+    const maxCaptionWidth = spec.width - spec.padding * 2;
+    if (titleText && dateText) {
+      ctx.fillStyle = theme.textColor;
+      ctx.font = `600 ${titleSize}px ${fontFamily}`;
+      ctx.fillText(titleText, centerX, footerTop + spec.footerHeight * 0.42, maxCaptionWidth);
 
-    ctx.fillStyle = theme.mutedTextColor;
-    ctx.font = `500 ${dateSize}px ${resolveCaptionFontFamily('mono')}`;
-    ctx.fillText(dateText, centerX, footerTop + spec.footerHeight * 0.72, maxCaptionWidth);
-  } else if (titleText) {
-    ctx.fillStyle = theme.textColor;
-    ctx.font = `600 ${titleSize}px ${fontFamily}`;
-    ctx.fillText(titleText, centerX, footerTop + spec.footerHeight * 0.52, maxCaptionWidth);
-  } else if (dateText) {
-    ctx.fillStyle = theme.mutedTextColor;
-    ctx.font = `500 ${dateSize}px ${resolveCaptionFontFamily('mono')}`;
-    ctx.fillText(dateText, centerX, footerTop + spec.footerHeight * 0.52, maxCaptionWidth);
+      ctx.fillStyle = theme.mutedTextColor;
+      ctx.font = `500 ${dateSize}px ${resolveCaptionFontFamily('mono')}`;
+      ctx.fillText(dateText, centerX, footerTop + spec.footerHeight * 0.72, maxCaptionWidth);
+    } else if (titleText) {
+      ctx.fillStyle = theme.textColor;
+      ctx.font = `600 ${titleSize}px ${fontFamily}`;
+      ctx.fillText(titleText, centerX, footerTop + spec.footerHeight * 0.52, maxCaptionWidth);
+    } else if (dateText) {
+      ctx.fillStyle = theme.mutedTextColor;
+      ctx.font = `500 ${dateSize}px ${resolveCaptionFontFamily('mono')}`;
+      ctx.fillText(dateText, centerX, footerTop + spec.footerHeight * 0.52, maxCaptionWidth);
+    }
+    ctx.restore();
   }
-  ctx.restore();
 
   ctx.restore();
 }

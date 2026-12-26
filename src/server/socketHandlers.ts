@@ -118,6 +118,7 @@ export function attachSocketHandlers(
     const data = socket.data as SocketSessionData;
     const allowCreate = createRateGuard(10, 60_000);
     const allowJoin = createRateGuard(30, 60_000);
+    const allowProfile = createRateGuard(20, 60_000);
     const allowFrame = createRateGuard(24, 60_000);
     const allowChat = createRateGuard(15, 10_000);
     const allowReaction = createRateGuard(30, 10_000);
@@ -160,6 +161,7 @@ export function attachSocketHandlers(
         payload: {
           participantId?: unknown;
           name?: unknown;
+          city?: unknown;
           settings?: Partial<BoothSettings>;
         } = {},
         ack?: AckFn
@@ -176,10 +178,11 @@ export function attachSocketHandlers(
             ? payload.participantId.trim()
             : nanoid(12);
         const name = typeof payload?.name === 'string' ? payload.name : undefined;
+        const city = typeof payload?.city === 'string' ? payload.city : undefined;
 
         let room;
         try {
-          room = rooms.createRoom(participantId, name, payload?.settings);
+          room = rooms.createRoom(participantId, name, payload?.settings, city);
         } catch (err) {
           const errorCode =
             err instanceof RoomCapacityError ? 'SERVER_BUSY' : 'CREATE_FAILED';
@@ -203,6 +206,7 @@ export function attachSocketHandlers(
           code?: unknown;
           participantId?: unknown;
           name?: unknown;
+          city?: unknown;
         } = {},
         ack?: AckFn
       ) => {
@@ -222,13 +226,14 @@ export function attachSocketHandlers(
             ? payload.participantId.trim()
             : nanoid(12);
         const name = typeof payload.name === 'string' ? payload.name : undefined;
+        const city = typeof payload.city === 'string' ? payload.city : undefined;
         const normalizedCode = normalizeRoomCode(payload.code);
 
         if (data.roomCode && data.roomCode !== normalizedCode) {
           leavePreviousRoom();
         }
 
-        const result = rooms.joinRoom(normalizedCode, participantId, name);
+        const result = rooms.joinRoom(normalizedCode, participantId, name, city);
         if (!result.ok) {
           respond(ack, { ok: false, error: result.error });
           return;
@@ -260,6 +265,48 @@ export function attachSocketHandlers(
       leavePreviousRoom();
       respond(ack, { ok: true });
     });
+
+    socket.on(
+      'room:update-profile',
+      (
+        payload: {
+          code?: unknown;
+          name?: unknown;
+          city?: unknown;
+        } = {},
+        ack?: AckFn
+      ) => {
+        const member = resolveMembership(payload?.code);
+        if (!member) {
+          respond(ack, { ok: false, error: 'NOT_IN_ROOM' });
+          return;
+        }
+        if (!allowProfile()) {
+          respond(ack, { ok: false, error: 'RATE_LIMITED' });
+          return;
+        }
+        if (
+          (payload?.name !== undefined && typeof payload.name !== 'string') ||
+          (payload?.city !== undefined &&
+            payload.city !== null &&
+            typeof payload.city !== 'string')
+        ) {
+          respond(ack, { ok: false, error: 'INVALID_REQUEST' });
+          return;
+        }
+        const room = rooms.updateParticipantProfile(
+          member.code,
+          member.participantId,
+          { name: payload?.name, city: payload?.city }
+        );
+        if (!room) {
+          respond(ack, { ok: false, error: 'NOT_FOUND' });
+          return;
+        }
+        io.to(member.code).emit('room:state', room);
+        respond(ack, { ok: true, room });
+      }
+    );
 
     socket.on(
       'room:update-settings',
@@ -516,7 +563,11 @@ export function attachSocketHandlers(
           return;
         }
         if (!room) {
-          respond(ack, { ok: false, error: 'NOT_FOUND' });
+          const exists = Boolean(rooms.getRoom(member.code));
+          respond(ack, {
+            ok: false,
+            error: exists ? 'CUSTOM_STICKER_LIMIT' : 'NOT_FOUND',
+          });
           return;
         }
         socket.to(member.code).emit('editor:patched', {
@@ -560,6 +611,7 @@ export function attachSocketHandlers(
         const cursor: PartnerCursor = {
           senderId: participant.id,
           name: participant.name,
+          ...(participant.city ? { city: participant.city } : {}),
           seat: participant.seat,
           x,
           y,
