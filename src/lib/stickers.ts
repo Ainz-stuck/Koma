@@ -584,10 +584,6 @@ export function getStickerDataUrl(sticker: StickerDef): string {
   return url;
 }
 
-export function getCachedStickerImage(id: string): HTMLImageElement | null {
-  return imageCache.get(id) ?? null;
-}
-
 export function loadStickerImage(id: string): Promise<HTMLImageElement | null> {
   if (typeof window === 'undefined') return Promise.resolve(null);
 

@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import QRCode from 'qrcode';
-import { nanoid } from 'nanoid';
 import {
   ArrowSquareOut,
   ArrowUpRight,
@@ -25,7 +24,6 @@ import type {
   BoothStyleId,
   CapturedShot,
   EditorState,
-  SavedStripRecord,
 } from '@/types/booth';
 import {
   blobToDataUrl,
@@ -35,11 +33,10 @@ import {
   exportLockscreenPng,
   exportPrintSheet4x6,
   exportStripPng,
-  getActiveShots,
-  getLayoutSpec,
+  hasAnyLiveFrames,
   renderStripToCanvas,
 } from '@/lib/stripRenderer';
-import { saveStrip } from '@/lib/galleryDb';
+import { saveStripSnapshot } from '@/lib/galleryDb';
 import { playPhotoDrop } from '@/lib/sound';
 import {
   BezelCard,
@@ -55,6 +52,8 @@ export interface ExportShareModalProps {
   selectedIndices: number[];
   mode: 'solo' | 'duo' | 'upload';
   boothStyle: BoothStyleId;
+  recordId?: string | null;
+  onSavedRecordId?: (id: string) => void;
 }
 
 type ExportKind = 'png' | 'lockscreen' | 'print4x6' | 'gif' | 'webm';
@@ -84,6 +83,8 @@ export function ExportShareModal({
   selectedIndices,
   mode,
   boothStyle,
+  recordId,
+  onSavedRecordId,
 }: ExportShareModalProps) {
   const [busyKind, setBusyKind] = useState<ExportKind | null>(null);
   const [doneKinds, setDoneKinds] = useState<Partial<Record<ExportKind, boolean>>>(
@@ -92,27 +93,19 @@ export function ExportShareModal({
   const [exportError, setExportError] = useState<string | null>(null);
 
   const [savedToRoll, setSavedToRoll] = useState(false);
-  const recordIdRef = useRef<string | null>(null);
+  const recordIdRef = useRef<string | null>(recordId ?? null);
+  recordIdRef.current = recordId ?? recordIdRef.current;
+  const onSavedRecordIdRef = useRef(onSavedRecordId);
+  onSavedRecordIdRef.current = onSavedRecordId;
 
   const [sharing, setSharing] = useState(false);
   const [shareError, setShareError] = useState<string | null>(null);
   const [shareResult, setShareResult] = useState<ShareResult | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
 
-  const activeShots = useMemo(
-    () => getActiveShots(shots, selectedIndices, editor.layout),
-    [shots, selectedIndices, editor.layout]
-  );
-
   const hasLiveClips = useMemo(
-    () =>
-      activeShots.some(
-        (s) =>
-          (Array.isArray(s.liveFrames) && s.liveFrames.length > 0) ||
-          (Array.isArray(s.leftLiveFrames) && s.leftLiveFrames.length > 0) ||
-          (Array.isArray(s.rightLiveFrames) && s.rightLiveFrames.length > 0)
-      ),
-    [activeShots]
+    () => hasAnyLiveFrames(editor, shots, selectedIndices),
+    [editor, shots, selectedIndices]
   );
 
   // Reset transient feedback when closed
@@ -148,32 +141,16 @@ export function ExportShareModal({
 
     const persistStrip = async () => {
       try {
-        const spec = getLayoutSpec(editor.layout);
-        const thumbScale = Math.min(0.4, 420 / Math.max(spec.width, spec.height));
-        const canvas = document.createElement('canvas');
-        await renderStripToCanvas(canvas, editor, shots, {
-          scale: thumbScale,
-          selectedIndices,
-        });
-        const thumbnailDataUrl = canvas.toDataURL('image/jpeg', 0.84);
-
-        if (!recordIdRef.current) {
-          recordIdRef.current = `strip_${nanoid(10)}`;
-        }
-
-        const record: SavedStripRecord = {
+        const id = await saveStripSnapshot({
           id: recordIdRef.current,
-          createdAt: Date.now(),
           mode,
           boothStyle,
           shots,
           selectedIndices,
           editor,
-          thumbnailDataUrl,
-          hasLiveClips,
-        };
-
-        await saveStrip(record);
+        });
+        recordIdRef.current = id;
+        onSavedRecordIdRef.current?.(id);
         if (!cancelled) {
           setSavedToRoll(true);
         }
@@ -186,7 +163,7 @@ export function ExportShareModal({
     return () => {
       cancelled = true;
     };
-  }, [open, editor, shots, selectedIndices, mode, boothStyle, hasLiveClips]);
+  }, [open, editor, shots, selectedIndices, mode, boothStyle]);
 
   if (!open) return null;
 

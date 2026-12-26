@@ -284,4 +284,71 @@ describe('Shares API & ShareStore', () => {
     );
     expect(freshLookup.status).toBe(200);
   });
+
+  it('evicts oldest shares under disk budget and rate-limits excessive uploads per IP', async () => {
+    const prevMax = process.env.KOMA_MAX_SHARES_BYTES;
+    try {
+      // Allow ~1.2 KB total so storing 2 tiny shares triggers oldest eviction
+      process.env.KOMA_MAX_SHARES_BYTES = '1200';
+
+      const r1 = await postShare(
+        new Request('http://localhost:3000/api/shares', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-forwarded-for': '203.0.113.10',
+          },
+          body: JSON.stringify({ pngDataUrl: VALID_PNG_DATA_URL }),
+        })
+      );
+      expect(r1.status).toBe(201);
+      const { id: firstId } = (await r1.json()) as { id: string };
+
+      // Ensure distinct mtime before writing a larger share that forces eviction
+      const bigEnough = Buffer.alloc(600);
+      VALID_PNG_BYTES.copy(bigEnough, 0);
+      const r2 = await postShare(
+        new Request('http://localhost:3000/api/shares', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-forwarded-for': '203.0.113.10',
+          },
+          body: JSON.stringify({
+            pngDataUrl: `data:image/png;base64,${bigEnough.toString('base64')}`,
+          }),
+        })
+      );
+      expect(r2.status).toBe(201);
+
+      const evicted = await getShareMetaRoute(
+        new Request(`http://localhost:3000/api/shares/${firstId}`),
+        { params: Promise.resolve({ id: firstId }) }
+      );
+      expect(evicted.status).toBe(404);
+    } finally {
+      if (prevMax === undefined) delete process.env.KOMA_MAX_SHARES_BYTES;
+      else process.env.KOMA_MAX_SHARES_BYTES = prevMax;
+    }
+
+    // Per-IP rate limit returns 429 after 20 uploads in 1 minute
+    let got429 = false;
+    for (let i = 0; i < 22; i++) {
+      const res = await postShare(
+        new Request('http://localhost:3000/api/shares', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-forwarded-for': '198.51.100.77',
+          },
+          body: JSON.stringify({ pngDataUrl: VALID_PNG_DATA_URL }),
+        })
+      );
+      if (res.status === 429) {
+        got429 = true;
+        break;
+      }
+    }
+    expect(got429).toBe(true);
+  });
 });

@@ -10,29 +10,7 @@ import {
   SpeakerHigh,
   SpeakerSlash,
 } from '@phosphor-icons/react';
-
-const MUTE_STORAGE_KEY = 'koma:muted';
-
-function readStoredMute(): boolean {
-  if (typeof window === 'undefined') return false;
-  try {
-    return window.localStorage.getItem(MUTE_STORAGE_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
-function writeStoredMute(muted: boolean): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(MUTE_STORAGE_KEY, muted ? '1' : '0');
-    window.dispatchEvent(
-      new CustomEvent('koma:mute-change', { detail: { muted } })
-    );
-  } catch {
-    // Ignore storage quota or private-mode errors
-  }
-}
+import { isMuted, toggleMuted } from '@/lib/sound';
 
 const DRAWER_LINKS = [
   {
@@ -78,13 +56,13 @@ export function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
-    setMuted(readStoredMute());
+    setMuted(isMuted());
     const onMuteChange = (e: Event) => {
       const detail = (e as CustomEvent<{ muted?: boolean }>).detail;
       if (typeof detail?.muted === 'boolean') {
         setMuted(detail.muted);
       } else {
-        setMuted(readStoredMute());
+        setMuted(isMuted());
       }
     };
     window.addEventListener('koma:mute-change', onMuteChange);
@@ -116,9 +94,7 @@ export function Navbar() {
   }, [menuOpen]);
 
   const handleToggleMute = () => {
-    const next = !muted;
-    setMuted(next);
-    writeStoredMute(next);
+    setMuted(toggleMuted());
   };
 
   const isStudio = pathname === '/' || pathname.startsWith('/room');

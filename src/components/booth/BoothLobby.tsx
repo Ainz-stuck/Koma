@@ -342,7 +342,6 @@ export function BoothLobby({
             ref={remoteVideoRef}
             autoPlay
             playsInline
-            muted={!micEnabled}
             className="h-full w-full object-cover"
             style={{ filter: filterDef.cssFilter }}
           />

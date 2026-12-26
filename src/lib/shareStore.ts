@@ -4,6 +4,7 @@ import { nanoid } from 'nanoid';
 import { formatStripDate, type LayoutId } from '@/types/booth';
 
 export const MAX_SHARE_BYTES = 10 * 1024 * 1024;
+export const DEFAULT_MAX_TOTAL_SHARE_BYTES = 250 * 1024 * 1024;
 export const SHARE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 const SHARE_ID_RE = /^[A-Za-z0-9_-]{6,24}$/;
@@ -131,6 +132,68 @@ function sanitizeText(value: unknown, fallback: string, maxLen: number): string 
   return cleaned.length > 0 ? cleaned : fallback;
 }
 
+function getMaxTotalShareBytes(): number {
+  const raw = process.env.KOMA_MAX_SHARES_BYTES?.trim();
+  if (raw) {
+    const parsed = Number.parseInt(raw, 10);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  return DEFAULT_MAX_TOTAL_SHARE_BYTES;
+}
+
+async function ensureDiskBudget(dir: string, incomingBytes: number): Promise<void> {
+  const limit = getMaxTotalShareBytes();
+  let entries: string[];
+  try {
+    entries = await fs.readdir(dir);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return;
+    throw err;
+  }
+
+  let totalBytes = 0;
+  const shareSizes = new Map<string, { bytes: number; mtimeMs: number }>();
+
+  for (const name of entries) {
+    const filePath = path.join(dir, name);
+    try {
+      const stat = await fs.stat(filePath);
+      if (!stat.isFile()) continue;
+      totalBytes += stat.size;
+      const dotIdx = name.lastIndexOf('.');
+      const id = dotIdx > 0 ? name.slice(0, dotIdx) : '';
+      if (isValidShareId(id)) {
+        const cur = shareSizes.get(id) ?? { bytes: 0, mtimeMs: stat.mtimeMs };
+        cur.bytes += stat.size;
+        cur.mtimeMs = Math.min(cur.mtimeMs, stat.mtimeMs);
+        shareSizes.set(id, cur);
+      }
+    } catch {
+      // Ignore files removed concurrently
+    }
+  }
+
+  if (totalBytes + incomingBytes <= limit) return;
+
+  // Evict oldest shares first to stay within disk budget
+  const oldest = [...shareSizes.entries()].sort(
+    (a, b) => a[1].mtimeMs - b[1].mtimeMs
+  );
+  for (const [id, info] of oldest) {
+    if (totalBytes + incomingBytes <= limit) break;
+    await Promise.allSettled([
+      fs.unlink(resolveShareFile(id, 'json')),
+      fs.unlink(resolveShareFile(id, 'png')),
+      fs.unlink(resolveShareFile(id, 'gif')),
+    ]);
+    totalBytes = Math.max(0, totalBytes - info.bytes);
+  }
+
+  if (totalBytes + incomingBytes > limit) {
+    throw new ShareValidationError('Share storage capacity reached', 507);
+  }
+}
+
 // shortcut: local filesystem share store (.koma-shares/) with hourly TTL sweep; upgrade to S3/R2 object storage + database metadata for multi-instance deployments.
 export async function saveShare(
   input: CreateShareInput
@@ -182,15 +245,26 @@ export async function saveShare(
 
   const dir = getSharesDir();
   await fs.mkdir(dir, { recursive: true });
+  await ensureDiskBudget(dir, totalBytes + 512);
 
-  const writes: Array<Promise<void>> = [
+  // Write binary assets first so metadata (.json) only appears once assets exist on disk.
+  const assetWrites: Array<Promise<void>> = [
     fs.writeFile(resolveShareFile(id, 'png'), pngBuf),
-    fs.writeFile(resolveShareFile(id, 'json'), JSON.stringify(meta), 'utf8'),
   ];
   if (gifBuf) {
-    writes.push(fs.writeFile(resolveShareFile(id, 'gif'), gifBuf));
+    assetWrites.push(fs.writeFile(resolveShareFile(id, 'gif'), gifBuf));
   }
-  await Promise.all(writes);
+  try {
+    await Promise.all(assetWrites);
+    await fs.writeFile(resolveShareFile(id, 'json'), JSON.stringify(meta), 'utf8');
+  } catch (err) {
+    await Promise.allSettled([
+      fs.unlink(resolveShareFile(id, 'png')),
+      fs.unlink(resolveShareFile(id, 'gif')),
+      fs.unlink(resolveShareFile(id, 'json')),
+    ]);
+    throw err;
+  }
 
   return {
     id,

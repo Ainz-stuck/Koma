@@ -57,9 +57,10 @@ import {
 import {
   getActiveShots,
   getLayoutSpec,
+  hasAnyLiveFrames,
   renderStripToCanvas,
 } from '@/lib/stripRenderer';
-import { saveStrip } from '@/lib/galleryDb';
+import { saveStripSnapshot } from '@/lib/galleryDb';
 import { playPhotoDrop } from '@/lib/sound';
 import {
   BezelCard,
@@ -75,6 +76,7 @@ export interface StripEditorProps {
   selectedIndices: number[];
   mode: 'solo' | 'duo' | 'upload';
   boothStyle: BoothStyleId;
+  initialRecordId?: string;
   partnerCursor?: PartnerCursor | null;
   onPatch: (patch: EditorPatch) => void;
   onCursorMove?: (cursor: { x: number; y: number; active: boolean }) => void;
@@ -222,6 +224,7 @@ export function StripEditor({
   selectedIndices,
   mode,
   boothStyle,
+  initialRecordId,
   partnerCursor,
   onPatch,
   onCursorMove,
@@ -258,7 +261,9 @@ export function StripEditor({
   const [exportOpen, setExportOpen] = useState(false);
   const [savingRoll, setSavingRoll] = useState(false);
   const [savedToast, setSavedToast] = useState(false);
-  const savedRecordIdRef = useRef<string | null>(null);
+  const [savedRecordId, setSavedRecordId] = useState<string | null>(
+    initialRecordId ?? null
+  );
 
   // Stage & canvas refs
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -311,14 +316,8 @@ export function StripEditor({
   );
 
   const hasLiveClips = useMemo(
-    () =>
-      activeShots.some(
-        (s) =>
-          (Array.isArray(s.liveFrames) && s.liveFrames.length > 0) ||
-          (Array.isArray(s.leftLiveFrames) && s.leftLiveFrames.length > 0) ||
-          (Array.isArray(s.rightLiveFrames) && s.rightLiveFrames.length > 0)
-      ),
-    [activeShots]
+    () => hasAnyLiveFrames(editor, shots, selectedIndices),
+    [editor, shots, selectedIndices]
   );
 
   const filterPreviewSrc = activeShots[0]?.dataUrl ?? shots[0]?.dataUrl ?? null;
@@ -481,30 +480,15 @@ export function StripEditor({
     if (savingRoll || shots.length === 0) return;
     setSavingRoll(true);
     try {
-      const thumbScale = Math.min(0.4, 420 / Math.max(spec.width, spec.height));
-      const offscreen = document.createElement('canvas');
-      await renderStripToCanvas(offscreen, editor, shots, {
-        scale: thumbScale,
-        selectedIndices,
-      });
-      const thumbnailDataUrl = offscreen.toDataURL('image/jpeg', 0.84);
-
-      if (!savedRecordIdRef.current) {
-        savedRecordIdRef.current = `strip_${nanoid(10)}`;
-      }
-
-      await saveStrip({
-        id: savedRecordIdRef.current,
-        createdAt: Date.now(),
+      const id = await saveStripSnapshot({
+        id: savedRecordId,
         mode,
         boothStyle,
         shots,
         selectedIndices,
         editor,
-        thumbnailDataUrl,
-        hasLiveClips,
       });
-
+      setSavedRecordId(id);
       playPhotoDrop();
       setSavedToast(true);
       window.setTimeout(() => setSavedToast(false), 2200);
@@ -1750,6 +1734,8 @@ export function StripEditor({
         selectedIndices={selectedIndices}
         mode={mode}
         boothStyle={boothStyle}
+        recordId={savedRecordId}
+        onSavedRecordId={setSavedRecordId}
       />
     </div>
   );

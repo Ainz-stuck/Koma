@@ -178,8 +178,10 @@ export interface SavedStripRecord {
   hasLiveClips: boolean;
 }
 
-const clamp = (value: number, min: number, max: number): number =>
-  Math.min(max, Math.max(min, value));
+const clamp = (value: number, min: number, max: number): number => {
+  if (!Number.isFinite(value)) return min;
+  return Math.min(max, Math.max(min, value));
+};
 
 export function formatStripDate(date: Date = new Date()): string {
   const yyyy = date.getFullYear();
@@ -340,6 +342,17 @@ export function applyEditorPatch(
     case 'replace-state':
       return {
         ...patch.state,
+        title: patch.state.title.slice(0, 60),
+        dateText: patch.state.dateText.slice(0, 32),
+        captionFont:
+          patch.state.captionFont === 'handwritten' ||
+          patch.state.captionFont === 'mono'
+            ? patch.state.captionFont
+            : 'serif',
+        customFrameColor:
+          typeof patch.state.customFrameColor === 'string'
+            ? patch.state.customFrameColor.slice(0, 32)
+            : undefined,
         stickers: patch.state.stickers.map(sanitizeSticker),
         doodles: patch.state.doodles.map(sanitizeStroke),
       };

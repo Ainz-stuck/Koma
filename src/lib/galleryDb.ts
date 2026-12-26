@@ -1,5 +1,16 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import type { SavedStripRecord } from '@/types/booth';
+import { nanoid } from 'nanoid';
+import {
+  getLayoutSpec,
+  hasAnyLiveFrames,
+  renderStripToCanvas,
+} from '@/lib/stripRenderer';
+import type {
+  BoothStyleId,
+  CapturedShot,
+  EditorState,
+  SavedStripRecord,
+} from '@/types/booth';
 
 const DB_NAME = 'koma-film-roll';
 const DB_VERSION = 1;
@@ -35,6 +46,41 @@ export async function saveStrip(record: SavedStripRecord): Promise<void> {
   if (!promise) return;
   const db = await promise;
   await db.put(STORE_NAME, record);
+}
+
+export async function saveStripSnapshot(input: {
+  id?: string | null;
+  mode: 'solo' | 'duo' | 'upload';
+  boothStyle: BoothStyleId;
+  shots: CapturedShot[];
+  selectedIndices: number[];
+  editor: EditorState;
+}): Promise<string> {
+  const spec = getLayoutSpec(input.editor.layout);
+  const thumbScale = Math.min(0.4, 420 / Math.max(spec.width, spec.height));
+  const canvas = document.createElement('canvas');
+  await renderStripToCanvas(canvas, input.editor, input.shots, {
+    scale: thumbScale,
+    selectedIndices: input.selectedIndices,
+  });
+
+  const id = input.id || `strip_${nanoid(10)}`;
+  await saveStrip({
+    id,
+    createdAt: Date.now(),
+    mode: input.mode,
+    boothStyle: input.boothStyle,
+    shots: input.shots,
+    selectedIndices: input.selectedIndices,
+    editor: input.editor,
+    thumbnailDataUrl: canvas.toDataURL('image/jpeg', 0.84),
+    hasLiveClips: hasAnyLiveFrames(
+      input.editor,
+      input.shots,
+      input.selectedIndices
+    ),
+  });
+  return id;
 }
 
 export async function listStrips(): Promise<SavedStripRecord[]> {

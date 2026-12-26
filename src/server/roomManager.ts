@@ -1,4 +1,5 @@
 import { customAlphabet, nanoid } from 'nanoid';
+import { DUO_POSE_PROMPTS } from '@/lib/presets';
 import {
   applyEditorPatch,
   createDefaultBoothSettings,
@@ -74,26 +75,16 @@ const VALID_FRAMES = new Set<FrameThemeId>([
   'polaroid-paper',
 ]);
 
-export const DUO_POSE_PROMPTS: readonly string[] = [
-  'Make a half-heart across the center seam',
-  'High-five the middle line together',
-  'Point dramatically at your partner',
-  'Lean in like you are whispering a secret',
-  'Back-to-back secret agent pose',
-  'Peace signs framed near your chin',
-  'Act shocked at whatever your partner is doing',
-  'Synchronized finger guns at the lens',
-  'Rest your chin on your hands and daydream',
-  'Hold an invisible teacup like royalty',
-  'Give your best movie-poster serious stare',
-  'Big candid laugh looking across the seam',
-  'Make matching cat ears with both hands',
-  'Cover one eye and flash a grin',
-  'Pretend you are leaning on the center border',
-  'Salute the camera in unison',
-  'Cheek-heart toward the middle line',
-  'Throw imaginary confetti in the air',
-];
+export const DEFAULT_MAX_ROOMS = 500;
+
+export class RoomCapacityError extends Error {
+  constructor() {
+    super('Maximum active rooms reached');
+    this.name = 'RoomCapacityError';
+  }
+}
+
+export { DUO_POSE_PROMPTS };
 
 export interface CountdownStartPayload {
   code: string;
@@ -160,6 +151,7 @@ interface InternalRoom {
 export interface RoomManagerOptions {
   now?: () => number;
   random?: () => number;
+  maxRooms?: number;
 }
 
 export function normalizeRoomCode(code: string): string {
@@ -220,6 +212,54 @@ export function isValidRoomPhase(phase: unknown): phase is RoomPhase {
   return typeof phase === 'string' && VALID_PHASES.has(phase as RoomPhase);
 }
 
+function isFiniteNum(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function isValidCaptionFont(value: unknown): boolean {
+  return value === 'serif' || value === 'handwritten' || value === 'mono';
+}
+
+function isValidSticker(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false;
+  const s = value as Record<string, unknown>;
+  return (
+    typeof s.id === 'string' &&
+    s.id.length > 0 &&
+    s.id.length <= 64 &&
+    typeof s.stickerId === 'string' &&
+    s.stickerId.length > 0 &&
+    s.stickerId.length <= 64 &&
+    isFiniteNum(s.x) &&
+    isFiniteNum(s.y) &&
+    isFiniteNum(s.scale) &&
+    isFiniteNum(s.rotation)
+  );
+}
+
+function isValidDoodleStroke(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false;
+  const stroke = value as Record<string, unknown>;
+  return (
+    typeof stroke.id === 'string' &&
+    stroke.id.length > 0 &&
+    stroke.id.length <= 64 &&
+    typeof stroke.color === 'string' &&
+    stroke.color.length <= 32 &&
+    isFiniteNum(stroke.size) &&
+    (stroke.mode === 'ink' || stroke.mode === 'neon') &&
+    Array.isArray(stroke.points) &&
+    stroke.points.length <= 2000 &&
+    stroke.points.every(
+      (pt) =>
+        Boolean(pt) &&
+        typeof pt === 'object' &&
+        isFiniteNum((pt as { x: unknown }).x) &&
+        isFiniteNum((pt as { y: unknown }).y)
+    )
+  );
+}
+
 export function isValidEditorPatch(patch: unknown): patch is EditorPatch {
   if (!patch || typeof patch !== 'object') return false;
   const p = patch as Record<string, unknown>;
@@ -239,64 +279,33 @@ export function isValidEditorPatch(patch: unknown): patch is EditorPatch {
       );
     case 'set-caption':
       return (
-        (p.title === undefined || typeof p.title === 'string') &&
+        (p.title === undefined || (typeof p.title === 'string' && p.title.length <= 200)) &&
         (p.showDate === undefined || typeof p.showDate === 'boolean') &&
-        (p.dateText === undefined || typeof p.dateText === 'string') &&
-        (p.captionFont === undefined ||
-          p.captionFont === 'serif' ||
-          p.captionFont === 'handwritten' ||
-          p.captionFont === 'mono')
+        (p.dateText === undefined || (typeof p.dateText === 'string' && p.dateText.length <= 64)) &&
+        (p.captionFont === undefined || isValidCaptionFont(p.captionFont))
       );
-    case 'sticker-add': {
-      const s = p.sticker as Record<string, unknown> | undefined;
+    case 'sticker-add':
+      return isValidSticker(p.sticker);
+    case 'sticker-update': {
+      if (typeof p.id !== 'string' || p.id.length === 0 || p.id.length > 64) {
+        return false;
+      }
+      if (!p.changes || typeof p.changes !== 'object') return false;
+      const c = p.changes as Record<string, unknown>;
       return (
-        Boolean(s) &&
-        typeof s === 'object' &&
-        typeof s.id === 'string' &&
-        s.id.length > 0 &&
-        s.id.length <= 64 &&
-        typeof s.stickerId === 'string' &&
-        s.stickerId.length > 0 &&
-        s.stickerId.length <= 64 &&
-        typeof s.x === 'number' &&
-        typeof s.y === 'number' &&
-        typeof s.scale === 'number' &&
-        typeof s.rotation === 'number'
+        (c.stickerId === undefined ||
+          (typeof c.stickerId === 'string' && c.stickerId.length > 0 && c.stickerId.length <= 64)) &&
+        (c.x === undefined || isFiniteNum(c.x)) &&
+        (c.y === undefined || isFiniteNum(c.y)) &&
+        (c.scale === undefined || isFiniteNum(c.scale)) &&
+        (c.rotation === undefined || isFiniteNum(c.rotation))
       );
     }
-    case 'sticker-update':
-      return (
-        typeof p.id === 'string' &&
-        p.id.length > 0 &&
-        Boolean(p.changes) &&
-        typeof p.changes === 'object'
-      );
     case 'sticker-remove':
     case 'doodle-remove':
-      return typeof p.id === 'string' && p.id.length > 0;
-    case 'doodle-add': {
-      const stroke = p.stroke as Record<string, unknown> | undefined;
-      return (
-        Boolean(stroke) &&
-        typeof stroke === 'object' &&
-        typeof stroke.id === 'string' &&
-        stroke.id.length > 0 &&
-        stroke.id.length <= 64 &&
-        typeof stroke.color === 'string' &&
-        stroke.color.length <= 32 &&
-        typeof stroke.size === 'number' &&
-        (stroke.mode === 'ink' || stroke.mode === 'neon') &&
-        Array.isArray(stroke.points) &&
-        stroke.points.length <= 2000 &&
-        stroke.points.every(
-          (pt) =>
-            Boolean(pt) &&
-            typeof pt === 'object' &&
-            typeof (pt as { x: unknown }).x === 'number' &&
-            typeof (pt as { y: unknown }).y === 'number'
-        )
-      );
-    }
+      return typeof p.id === 'string' && p.id.length > 0 && p.id.length <= 64;
+    case 'doodle-add':
+      return isValidDoodleStroke(p.stroke);
     case 'doodle-clear':
       return true;
     case 'replace-state': {
@@ -310,14 +319,21 @@ export function isValidEditorPatch(patch: unknown): patch is EditorPatch {
         VALID_FILTERS.has(st.filter as FilterId) &&
         typeof st.frameTheme === 'string' &&
         VALID_FRAMES.has(st.frameTheme as FrameThemeId) &&
+        (st.customFrameColor === undefined ||
+          (typeof st.customFrameColor === 'string' && st.customFrameColor.length <= 32)) &&
         typeof st.grain === 'boolean' &&
         Array.isArray(st.stickers) &&
         st.stickers.length <= 100 &&
+        st.stickers.every(isValidSticker) &&
         Array.isArray(st.doodles) &&
         st.doodles.length <= 200 &&
+        st.doodles.every(isValidDoodleStroke) &&
         typeof st.title === 'string' &&
+        st.title.length <= 200 &&
         typeof st.showDate === 'boolean' &&
-        typeof st.dateText === 'string'
+        typeof st.dateText === 'string' &&
+        st.dateText.length <= 64 &&
+        isValidCaptionFont(st.captionFont)
       );
     }
     default:
@@ -341,10 +357,12 @@ export class RoomManager {
   private readonly rooms = new Map<string, InternalRoom>();
   private readonly now: () => number;
   private readonly random: () => number;
+  private readonly maxRooms: number;
 
   constructor(options: RoomManagerOptions = {}) {
     this.now = options.now ?? Date.now;
     this.random = options.random ?? Math.random;
+    this.maxRooms = options.maxRooms ?? DEFAULT_MAX_ROOMS;
   }
 
   private allocateCode(): string {
@@ -374,6 +392,13 @@ export class RoomManager {
     hostName?: string,
     settingsPatch?: Partial<BoothSettings>
   ): RoomState {
+    if (this.rooms.size >= this.maxRooms) {
+      this.cleanupDisconnectedRooms();
+      this.cleanupStaleRooms();
+      if (this.rooms.size >= this.maxRooms) {
+        throw new RoomCapacityError();
+      }
+    }
     const code = this.allocateCode();
     const now = this.now();
     const settings = createDefaultBoothSettings(
@@ -699,6 +724,39 @@ export class RoomManager {
 
     state.updatedAt = now;
     return { room: state, shot, allShotsComplete };
+  }
+
+  /**
+   * Unblocks a Duo shooting session if one side drops frames or disconnects mid-shoot.
+   * Advances with any completed paired shots, or resets cleanly to lobby if none paired.
+   */
+  finalizeShootingSession(code: string): RoomState | null {
+    const entry = this.getInternal(code);
+    if (!entry || entry.state.phase !== 'shooting') return null;
+
+    const { state } = entry;
+    entry.session?.pendingFrames.clear();
+
+    if (state.shots.length === 0) {
+      for (const p of state.participants) {
+        p.ready = false;
+      }
+      state.phase = 'lobby';
+      state.selectedIndices = [];
+      entry.session = null;
+    } else {
+      const required = getRequiredShotCount(state.settings.layout);
+      if (state.settings.captureMode === '6-pick-4' && state.shots.length > required) {
+        state.phase = 'selecting';
+        state.selectedIndices = [];
+      } else {
+        state.phase = 'editing';
+        state.selectedIndices = state.shots.slice(0, required).map((s) => s.index);
+      }
+    }
+
+    state.updatedAt = this.now();
+    return state;
   }
 
   toggleSelection(code: string, shotIndex: number): RoomState | null {

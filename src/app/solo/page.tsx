@@ -506,6 +506,7 @@ function SoloBoothInner() {
       selectedIndices={selectedIndices}
       mode={editorMode}
       boothStyle={settings.style}
+      initialRecordId={editIdParam ?? undefined}
       onPatch={handleEditorPatch}
       onRetake={handleRetake}
       onBackToSelect={

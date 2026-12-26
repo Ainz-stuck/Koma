@@ -1,0 +1,232 @@
+import { createServer, type Server as HttpServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { afterEach, describe, expect, it } from 'vitest';
+import { Server as SocketIOServer } from 'socket.io';
+import { io as createClient, type Socket as ClientSocket } from 'socket.io-client';
+import { RoomManager } from '@/server/roomManager';
+import { attachSocketHandlers } from '@/server/socketHandlers';
+import type { RoomState } from '@/types/booth';
+
+interface TestHarness {
+  url: string;
+  rooms: RoomManager;
+  connect: () => Promise<ClientSocket>;
+  close: () => Promise<void>;
+}
+
+const activeHarnesses: TestHarness[] = [];
+
+async function createHarness(opts?: {
+  maxRooms?: number;
+  shootGraceMs?: number;
+  now?: () => number;
+}): Promise<TestHarness> {
+  const httpServer: HttpServer = createServer();
+  const io = new SocketIOServer(httpServer, { maxHttpBufferSize: 15e6 });
+  const rooms = new RoomManager({
+    maxRooms: opts?.maxRooms,
+    now: opts?.now,
+  });
+  const { clearTimers } = attachSocketHandlers(io, rooms, {
+    shootGraceMs: opts?.shootGraceMs ?? 200,
+  });
+
+  await new Promise<void>((resolve) => {
+    httpServer.listen(0, '127.0.0.1', () => resolve());
+  });
+  const port = (httpServer.address() as AddressInfo).port;
+  const url = `http://127.0.0.1:${port}`;
+  const clients: ClientSocket[] = [];
+
+  const harness: TestHarness = {
+    url,
+    rooms,
+    async connect() {
+      const client = createClient(url, {
+        transports: ['websocket'],
+        reconnection: false,
+      });
+      clients.push(client);
+      await new Promise<void>((resolve, reject) => {
+        client.once('connect', () => resolve());
+        client.once('connect_error', reject);
+      });
+      return client;
+    },
+    async close() {
+      clearTimers();
+      for (const c of clients) {
+        c.disconnect();
+      }
+      await new Promise<void>((resolve) => io.close(() => resolve()));
+      httpServer.close();
+    },
+  };
+
+  activeHarnesses.push(harness);
+  return harness;
+}
+
+function emitAck<T = Record<string, unknown>>(
+  socket: ClientSocket,
+  event: string,
+  payload: unknown
+): Promise<T> {
+  return new Promise((resolve) => {
+    socket.emit(event, payload, (res: T) => resolve(res));
+  });
+}
+
+afterEach(async () => {
+  while (activeHarnesses.length > 0) {
+    const h = activeHarnesses.pop();
+    if (h) await h.close();
+  }
+});
+
+describe('attachSocketHandlers', () => {
+  it('rejects malformed replace-state and NaN sticker patches without crashing the server', async () => {
+    const h = await createHarness();
+    const host = await h.connect();
+
+    const created = await emitAck<{ ok: boolean; room: RoomState }>(
+      host,
+      'room:create',
+      { name: 'Mina' }
+    );
+    expect(created.ok).toBe(true);
+    const code = created.room.code;
+
+    // Previously crashed Node with TypeError in sanitizeStroke (doodles[0].points undefined)
+    const badReplace = await emitAck<{ ok: boolean; error?: string }>(
+      host,
+      'editor:patch',
+      {
+        code,
+        patch: {
+          type: 'replace-state',
+          state: {
+            layout: 'strip-1x4',
+            filter: 'original',
+            frameTheme: 'ivory-classic',
+            grain: false,
+            stickers: [],
+            doodles: [{}],
+            title: 'x',
+            showDate: true,
+            dateText: '2026.12.26',
+            captionFont: 'serif',
+          },
+        },
+      }
+    );
+    expect(badReplace).toEqual({ ok: false, error: 'INVALID_PATCH' });
+
+    // Non-finite numbers in sticker-update are rejected
+    const badUpdate = await emitAck<{ ok: boolean; error?: string }>(
+      host,
+      'editor:patch',
+      {
+        code,
+        patch: {
+          type: 'sticker-update',
+          id: 's1',
+          changes: { x: null, scale: 'huge' },
+        },
+      }
+    );
+    expect(badUpdate).toEqual({ ok: false, error: 'INVALID_PATCH' });
+
+    // Server stays healthy and still processes valid patches
+    const valid = await emitAck<{ ok: boolean }>(host, 'editor:patch', {
+      code,
+      patch: { type: 'set-filter', filter: 'warm-film' },
+    });
+    expect(valid.ok).toBe(true);
+  });
+
+  it('blocks cross-room spoofing and enforces room capacity & creation rate limits', async () => {
+    const h = await createHarness({ maxRooms: 2 });
+    const a = await h.connect();
+    const b = await h.connect();
+    const c = await h.connect();
+
+    const roomA = await emitAck<{ ok: boolean; room: RoomState }>(a, 'room:create', {});
+    const roomB = await emitAck<{ ok: boolean; room: RoomState }>(b, 'room:create', {});
+    expect(roomA.ok).toBe(true);
+    expect(roomB.ok).toBe(true);
+
+    // 3rd room hits maxRooms cap cleanly
+    const roomC = await emitAck<{ ok: boolean; error?: string }>(c, 'room:create', {});
+    expect(roomC).toEqual({ ok: false, error: 'SERVER_BUSY' });
+
+    // Socket A cannot patch Room B by passing Room B's code
+    const spoof = await emitAck<{ ok: boolean; error?: string }>(a, 'editor:patch', {
+      code: roomB.room.code,
+      patch: { type: 'set-filter', filter: 'noir-1930' },
+    });
+    expect(spoof).toEqual({ ok: false, error: 'INVALID_PATCH' });
+    expect(h.rooms.getRoom(roomB.room.code)?.editor.filter).toBe('original');
+
+    // Creation rate limit trips after 10 calls on one socket
+    const spammer = await h.connect();
+    let sawRateLimited = false;
+    for (let i = 0; i < 12; i++) {
+      const res = await emitAck<{ ok: boolean; error?: string }>(
+        spammer,
+        'room:create',
+        {}
+      );
+      if (res.error === 'RATE_LIMITED') {
+        sawRateLimited = true;
+        break;
+      }
+    }
+    expect(sawRateLimited).toBe(true);
+  });
+
+  it('auto-finalizes a stalled Duo shoot via grace timeout when one partner drops frames', async () => {
+    // Use a clock slightly behind Date.now() so the scheduled shotTimestamp is already in the past
+    const h = await createHarness({
+      shootGraceMs: 60,
+      now: () => Date.now() - 30_000,
+    });
+    const host = await h.connect();
+    const guest = await h.connect();
+
+    const created = await emitAck<{ ok: boolean; room: RoomState }>(
+      host,
+      'room:create',
+      { settings: { layout: 'strip-1x4', captureMode: 'direct', countdownSec: 3 } }
+    );
+    const code = created.room.code;
+    await emitAck(guest, 'room:join', { code });
+
+    const finalizedPromise = new Promise<RoomState>((resolve) => {
+      host.on('room:state', (state: RoomState) => {
+        if (state.phase === 'editing') resolve(state);
+      });
+    });
+
+    await emitAck(host, 'room:set-ready', { code, ready: true });
+    await emitAck(guest, 'room:set-ready', { code, ready: true });
+
+    // Pair shot 0, then drop shots 1..3 completely
+    await emitAck(host, 'capture:frame', {
+      code,
+      shotIndex: 0,
+      dataUrl: 'data:image/jpeg;base64,L0',
+    });
+    await emitAck(guest, 'capture:frame', {
+      code,
+      shotIndex: 0,
+      dataUrl: 'data:image/jpeg;base64,R0',
+    });
+
+    // Grace timer should unstick the room into 'editing' with the 1 paired shot
+    const finalized = await finalizedPromise;
+    expect(finalized.phase).toBe('editing');
+    expect(finalized.shots).toHaveLength(1);
+    expect(finalized.selectedIndices).toEqual([0]);
+  });
+});

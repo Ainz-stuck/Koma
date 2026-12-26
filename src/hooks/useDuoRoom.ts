@@ -147,8 +147,11 @@ export function useDuoRoom(): UseDuoRoomReturn {
 
   // WebRTC state refs (polite-peer pattern: seat === 1 is polite)
   const pcRef = useRef<RTCPeerConnection | null>(null);
+  const videoSenderRef = useRef<RTCRtpSender | null>(null);
+  const audioSenderRef = useRef<RTCRtpSender | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const extraMicTrackRef = useRef<MediaStreamTrack | null>(null);
+  const unmountedRef = useRef(false);
   const micEnabledRef = useRef(false);
   const makingOfferRef = useRef(false);
   const ignoreOfferRef = useRef(false);
@@ -227,6 +230,8 @@ export function useDuoRoom(): UseDuoRoomReturn {
       }
       pcRef.current = null;
     }
+    videoSenderRef.current = null;
+    audioSenderRef.current = null;
     pendingIceRef.current = [];
     makingOfferRef.current = false;
     ignoreOfferRef.current = false;
@@ -234,7 +239,6 @@ export function useDuoRoom(): UseDuoRoomReturn {
   }, []);
 
   const syncTracksToPeer = useCallback((pc: RTCPeerConnection, stream: MediaStream | null) => {
-    const senders = pc.getSenders();
     const videoTrack = stream?.getVideoTracks()[0] ?? null;
     const audioTrack =
       stream?.getAudioTracks()[0] ?? extraMicTrackRef.current ?? null;
@@ -243,18 +247,29 @@ export function useDuoRoom(): UseDuoRoomReturn {
       audioTrack.enabled = micEnabledRef.current;
     }
 
-    const videoSender = senders.find((s) => s.track?.kind === 'video');
+    const videoSender =
+      videoSenderRef.current ??
+      pc.getSenders().find((s) => s.track?.kind === 'video') ??
+      null;
     if (videoSender) {
+      videoSenderRef.current = videoSender;
       void videoSender.replaceTrack(videoTrack);
     } else if (videoTrack && stream) {
-      pc.addTrack(videoTrack, stream);
+      videoSenderRef.current = pc.addTrack(videoTrack, stream);
     }
 
-    const audioSender = senders.find((s) => s.track?.kind === 'audio');
+    const audioSender =
+      audioSenderRef.current ??
+      pc.getSenders().find((s) => s.track?.kind === 'audio') ??
+      null;
     if (audioSender) {
+      audioSenderRef.current = audioSender;
       void audioSender.replaceTrack(audioTrack);
     } else if (audioTrack) {
-      pc.addTrack(audioTrack, stream ?? new MediaStream([audioTrack]));
+      audioSenderRef.current = pc.addTrack(
+        audioTrack,
+        stream ?? new MediaStream([audioTrack])
+      );
     }
   }, []);
 
@@ -370,6 +385,7 @@ export function useDuoRoom(): UseDuoRoomReturn {
   // ─── SOCKET.IO CONNECTION & LISTENERS ───────────────────────────────────────
 
   useEffect(() => {
+    unmountedRef.current = false;
     const socket = io({
       path: '/socket.io',
       transports: ['websocket', 'polling'],
@@ -543,6 +559,7 @@ export function useDuoRoom(): UseDuoRoomReturn {
     socket.on('webrtc:signal', onWebRtcSignal);
 
     return () => {
+      unmountedRef.current = true;
       for (const timer of reactionTimersRef.current) {
         window.clearTimeout(timer);
       }
@@ -830,6 +847,10 @@ export function useDuoRoom(): UseDuoRoomReturn {
         .then((audioStream) => {
           const track = audioStream.getAudioTracks()[0];
           if (!track) return;
+          if (unmountedRef.current) {
+            track.stop();
+            return;
+          }
           track.enabled = micEnabledRef.current;
           extraMicTrackRef.current = track;
           if (pcRef.current && pcRef.current.signalingState !== 'closed') {
@@ -837,6 +858,7 @@ export function useDuoRoom(): UseDuoRoomReturn {
           }
         })
         .catch(() => {
+          if (unmountedRef.current) return;
           micEnabledRef.current = false;
           setMicEnabled(false);
         });
