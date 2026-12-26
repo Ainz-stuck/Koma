@@ -1,0 +1,200 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-ivory: #fdfbf7;
+  --color-cream: #f4efe6;
+  --color-ink: #161311;
+  --color-muted: #6c6258;
+  --color-coral: #d94b38;
+  --color-coral-dark: #bd3b2a;
+  --color-brass: #c69b52;
+  --color-darkroom: #0d0b09;
+
+  --font-display: var(--font-fraunces), Georgia, "Times New Roman", serif;
+  --font-sans: var(--font-plus-jakarta), system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+  --font-hand: var(--font-caveat), "Comic Sans MS", cursive;
+}
+
+:root {
+  color-scheme: light;
+}
+
+body {
+  background-color: #fdfbf7;
+  color: #161311;
+  font-family: var(--font-plus-jakarta), system-ui, -apple-system, sans-serif;
+  min-height: 100dvh;
+}
+
+/* Warm editorial cream studio surface with soft champagne & terracotta ambient wash */
+.koma-paper {
+  background-color: #fdfbf7;
+  background-image:
+    radial-gradient(ellipse 75% 55% at 16% -8%, rgba(198, 155, 82, 0.11), transparent 64%),
+    radial-gradient(ellipse 60% 48% at 88% 6%, rgba(217, 75, 56, 0.065), transparent 60%),
+    radial-gradient(ellipse 85% 60% at 50% 100%, rgba(244, 239, 230, 0.9), transparent 72%);
+}
+
+/* Fixed GPU-safe SVG fractal noise film-grain overlay */
+.koma-grain {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none;
+  opacity: 0.032;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' viewBox='0 0 220 220'%3E%3Cfilter id='komaNoise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23komaNoise)'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 220px 220px;
+}
+
+/* Custom weighted spring easing & diffused ambient elevation */
+.ease-spring {
+  transition-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.koma-shadow-ambient {
+  box-shadow:
+    0 24px 60px -24px rgba(22, 19, 17, 0.14),
+    0 4px 16px -6px rgba(22, 19, 17, 0.06);
+}
+
+/* Velvet curtain open animations for darkroom stage entrance */
+@keyframes curtain-open-left {
+  0% {
+    transform: translateX(0);
+    opacity: 1;
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(-104%);
+    opacity: 0;
+  }
+}
+
+@keyframes curtain-open-right {
+  0% {
+    transform: translateX(0);
+    opacity: 1;
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(104%);
+    opacity: 0;
+  }
+}
+
+.animate-curtain-left {
+  animation: curtain-open-left 0.9s cubic-bezier(0.76, 0, 0.24, 1) forwards;
+}
+
+.animate-curtain-right {
+  animation: curtain-open-right 0.9s cubic-bezier(0.76, 0, 0.24, 1) forwards;
+}
+
+/* Crisp studio camera flash burst */
+@keyframes shutter-flash {
+  0% {
+    opacity: 0.95;
+  }
+  30% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.animate-shutter-flash {
+  animation: shutter-flash 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Floating reaction emoji physics */
+@keyframes reaction-float {
+  0% {
+    transform: translate3d(-50%, 0, 0) scale(0.7);
+    opacity: 0;
+  }
+  14% {
+    transform: translate3d(-50%, -28px, 0) scale(1.12);
+    opacity: 1;
+  }
+  55% {
+    transform: translate3d(calc(-50% + 12px), -140px, 0) scale(1);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate3d(calc(-50% - 10px), -260px, 0) scale(0.85);
+    opacity: 0;
+  }
+}
+
+.animate-reaction-float {
+  animation: reaction-float 2.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Countdown digit pop */
+@keyframes countdown-pop {
+  0% {
+    transform: scale(0.65);
+    opacity: 0;
+  }
+  25% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+  85% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.92);
+    opacity: 0.15;
+  }
+}
+
+.animate-countdown-pop {
+  animation: countdown-pop 0.95s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Reduced-motion safeguard for reveal & motion polish */
+@media (prefers-reduced-motion: reduce) {
+  .koma-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+    filter: none !important;
+    transition: none !important;
+  }
+
+  .animate-curtain-left,
+  .animate-curtain-right,
+  .animate-shutter-flash,
+  .animate-reaction-float,
+  .animate-countdown-pop {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+/* Subtle analog scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(22, 19, 17, 0.16);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(22, 19, 17, 0.3);
+}

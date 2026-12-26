@@ -1,0 +1,347 @@
+export type BoothStyleId = 'classic' | 'velvet' | 'k-trend' | 'meme' | 'upload';
+
+export type LayoutId = 'strip-1x4' | 'grid-2x2' | 'strip-1x3' | 'polaroid-1x1';
+
+export type FilterId =
+  | 'original'
+  | 'warm-film'
+  | 'seoul-soft'
+  | 'noir-1930'
+  | 'vintage-sepia'
+  | 'flash-35mm'
+  | 'dreamy-pastel'
+  | 'night-neon';
+
+export type FrameThemeId =
+  | 'ivory-classic'
+  | 'midnight-noir'
+  | 'cherry-check'
+  | 'film-35mm'
+  | 'pastel-clouds'
+  | 'velvet-gold'
+  | 'y2k-chrome'
+  | 'polaroid-paper';
+
+export type SplitSceneId =
+  | 'none'
+  | 'velvet-curtain'
+  | 'paris-cafe'
+  | 'seoul-laundromat'
+  | 'karaoke-neon'
+  | 'tokyo-subway'
+  | 'sunny-picnic';
+
+export type CaptureMode = '6-pick-4' | 'direct';
+
+export type RoomPhase = 'lobby' | 'shooting' | 'selecting' | 'editing';
+
+export type CaptionFontId = 'serif' | 'handwritten' | 'mono';
+
+export interface CapturedShot {
+  id: string;
+  index: number;
+  dataUrl: string;
+  leftDataUrl?: string;
+  rightDataUrl?: string;
+  liveFrames?: string[];
+  leftLiveFrames?: string[];
+  rightLiveFrames?: string[];
+  prompt?: string;
+  createdAt: number;
+}
+
+export interface StickerInstance {
+  id: string;
+  stickerId: string;
+  /** Normalized horizontal center in 0..1 relative to strip canvas */
+  x: number;
+  /** Normalized vertical center in 0..1 relative to strip canvas */
+  y: number;
+  scale: number;
+  /** Rotation in degrees */
+  rotation: number;
+}
+
+export interface DoodleStroke {
+  id: string;
+  color: string;
+  size: number;
+  mode: 'ink' | 'neon';
+  /** Normalized points in 0..1 relative to strip canvas */
+  points: Array<{ x: number; y: number }>;
+}
+
+export interface EditorState {
+  layout: LayoutId;
+  filter: FilterId;
+  grain: boolean;
+  frameTheme: FrameThemeId;
+  customFrameColor?: string;
+  stickers: StickerInstance[];
+  doodles: DoodleStroke[];
+  title: string;
+  showDate: boolean;
+  dateText: string;
+  captionFont: CaptionFontId;
+}
+
+export type EditorPatch =
+  | { type: 'set-layout'; layout: LayoutId }
+  | { type: 'set-filter'; filter: FilterId }
+  | { type: 'set-grain'; grain: boolean }
+  | { type: 'set-frame'; frameTheme: FrameThemeId; customFrameColor?: string }
+  | {
+      type: 'set-caption';
+      title?: string;
+      showDate?: boolean;
+      dateText?: string;
+      captionFont?: CaptionFontId;
+    }
+  | { type: 'sticker-add'; sticker: StickerInstance }
+  | {
+      type: 'sticker-update';
+      id: string;
+      changes: Partial<Omit<StickerInstance, 'id'>>;
+    }
+  | { type: 'sticker-remove'; id: string }
+  | { type: 'doodle-add'; stroke: DoodleStroke }
+  | { type: 'doodle-remove'; id: string }
+  | { type: 'doodle-clear' }
+  | { type: 'replace-state'; state: EditorState };
+
+export interface Participant {
+  id: string;
+  name: string;
+  seat: 0 | 1;
+  ready: boolean;
+  connected: boolean;
+}
+
+export interface BoothSettings {
+  style: BoothStyleId;
+  layout: LayoutId;
+  captureMode: CaptureMode;
+  countdownSec: 3 | 5;
+  posePrompts: boolean;
+  splitScene: SplitSceneId;
+  useAiBg: boolean;
+}
+
+export interface ChatMessage {
+  id: string;
+  senderId: string;
+  senderName: string;
+  text: string;
+  createdAt: number;
+}
+
+export interface ReactionEvent {
+  id: string;
+  emoji: string;
+  senderId: string;
+  /** Normalized horizontal spawn coordinate in 0..1 */
+  x: number;
+  createdAt: number;
+}
+
+export interface PartnerCursor {
+  senderId: string;
+  name: string;
+  seat: 0 | 1;
+  /** Normalized cursor coordinate in 0..1 */
+  x: number;
+  y: number;
+  active: boolean;
+}
+
+export interface RoomState {
+  code: string;
+  phase: RoomPhase;
+  participants: Participant[];
+  settings: BoothSettings;
+  shots: CapturedShot[];
+  selectedIndices: number[];
+  editor: EditorState;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface SavedStripRecord {
+  id: string;
+  createdAt: number;
+  mode: 'solo' | 'duo' | 'upload';
+  boothStyle: BoothStyleId;
+  shots: CapturedShot[];
+  selectedIndices: number[];
+  editor: EditorState;
+  thumbnailDataUrl: string;
+  hasLiveClips: boolean;
+}
+
+const clamp = (value: number, min: number, max: number): number =>
+  Math.min(max, Math.max(min, value));
+
+export function formatStripDate(date: Date = new Date()): string {
+  const yyyy = date.getFullYear();
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const dd = String(date.getDate()).padStart(2, '0');
+  return `${yyyy}.${mm}.${dd}`;
+}
+
+export function getRequiredShotCount(layout: LayoutId): number {
+  switch (layout) {
+    case 'strip-1x4':
+    case 'grid-2x2':
+      return 4;
+    case 'strip-1x3':
+      return 3;
+    case 'polaroid-1x1':
+      return 1;
+  }
+}
+
+export function createDefaultEditorState(
+  overrides: Partial<EditorState> = {}
+): EditorState {
+  return {
+    layout: 'strip-1x4',
+    filter: 'original',
+    grain: false,
+    frameTheme: 'ivory-classic',
+    stickers: [],
+    doodles: [],
+    title: 'KOMA STUDIO',
+    showDate: true,
+    dateText: formatStripDate(),
+    captionFont: 'serif',
+    ...overrides,
+  };
+}
+
+export function createDefaultBoothSettings(
+  overrides: Partial<BoothSettings> = {}
+): BoothSettings {
+  return {
+    style: 'classic',
+    layout: 'strip-1x4',
+    captureMode: '6-pick-4',
+    countdownSec: 3,
+    posePrompts: true,
+    splitScene: 'none',
+    useAiBg: false,
+    ...overrides,
+  };
+}
+
+function sanitizeSticker(sticker: StickerInstance): StickerInstance {
+  return {
+    ...sticker,
+    x: clamp(sticker.x, 0, 1),
+    y: clamp(sticker.y, 0, 1),
+    scale: clamp(sticker.scale, 0.2, 4),
+    rotation: Number.isFinite(sticker.rotation) ? sticker.rotation : 0,
+  };
+}
+
+function sanitizeStroke(stroke: DoodleStroke): DoodleStroke {
+  return {
+    ...stroke,
+    size: clamp(stroke.size, 1, 48),
+    points: stroke.points.map((p) => ({
+      x: clamp(p.x, 0, 1),
+      y: clamp(p.y, 0, 1),
+    })),
+  };
+}
+
+/**
+ * Pure deterministic reducer shared by server RoomManager and client StripEditor.
+ */
+export function applyEditorPatch(
+  state: EditorState,
+  patch: EditorPatch
+): EditorState {
+  switch (patch.type) {
+    case 'set-layout':
+      return { ...state, layout: patch.layout };
+
+    case 'set-filter':
+      return { ...state, filter: patch.filter };
+
+    case 'set-grain':
+      return { ...state, grain: patch.grain };
+
+    case 'set-frame':
+      return {
+        ...state,
+        frameTheme: patch.frameTheme,
+        customFrameColor: patch.customFrameColor,
+      };
+
+    case 'set-caption':
+      return {
+        ...state,
+        title: patch.title !== undefined ? patch.title.slice(0, 60) : state.title,
+        showDate: patch.showDate !== undefined ? patch.showDate : state.showDate,
+        dateText:
+          patch.dateText !== undefined
+            ? patch.dateText.slice(0, 32)
+            : state.dateText,
+        captionFont:
+          patch.captionFont !== undefined ? patch.captionFont : state.captionFont,
+      };
+
+    case 'sticker-add': {
+      const next = sanitizeSticker(patch.sticker);
+      const exists = state.stickers.some((s) => s.id === next.id);
+      return {
+        ...state,
+        stickers: exists
+          ? state.stickers.map((s) => (s.id === next.id ? next : s))
+          : [...state.stickers, next],
+      };
+    }
+
+    case 'sticker-update':
+      return {
+        ...state,
+        stickers: state.stickers.map((s) =>
+          s.id === patch.id ? sanitizeSticker({ ...s, ...patch.changes }) : s
+        ),
+      };
+
+    case 'sticker-remove':
+      return {
+        ...state,
+        stickers: state.stickers.filter((s) => s.id !== patch.id),
+      };
+
+    case 'doodle-add': {
+      if (patch.stroke.points.length === 0) return state;
+      const next = sanitizeStroke(patch.stroke);
+      const exists = state.doodles.some((d) => d.id === next.id);
+      return {
+        ...state,
+        doodles: exists
+          ? state.doodles.map((d) => (d.id === next.id ? next : d))
+          : [...state.doodles, next],
+      };
+    }
+
+    case 'doodle-remove':
+      return {
+        ...state,
+        doodles: state.doodles.filter((d) => d.id !== patch.id),
+      };
+
+    case 'doodle-clear':
+      return { ...state, doodles: [] };
+
+    case 'replace-state':
+      return {
+        ...patch.state,
+        stickers: patch.state.stickers.map(sanitizeSticker),
+        doodles: patch.state.doodles.map(sanitizeStroke),
+      };
+  }
+}

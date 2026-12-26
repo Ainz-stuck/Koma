@@ -1,0 +1,876 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { io, type Socket } from 'socket.io-client';
+import {
+  applyEditorPatch,
+  type BoothSettings,
+  type ChatMessage,
+  type EditorPatch,
+  type EditorState,
+  type Participant,
+  type PartnerCursor,
+  type ReactionEvent,
+  type RoomPhase,
+  type RoomState,
+} from '@/types/booth';
+
+export interface CountdownPlan {
+  code: string;
+  totalShots: number;
+  countdownSec: 3 | 5;
+  shotTimestamps: number[];
+  prompts: string[];
+  startedAt: number;
+}
+
+export interface UseDuoRoomReturn {
+  connected: boolean;
+  error: string | null;
+  room: RoomState | null;
+  participantId: string | null;
+  me: Participant | null;
+  partner: Participant | null;
+  clockOffsetMs: number;
+  remoteStream: MediaStream | null;
+  micEnabled: boolean;
+  toggleMic: () => void;
+  countdownPlan: CountdownPlan | null;
+  partnerCursor: PartnerCursor | null;
+  reactions: ReactionEvent[];
+  messages: ChatMessage[];
+  createRoom: (
+    name?: string,
+    settings?: Partial<BoothSettings>
+  ) => Promise<RoomState | null>;
+  joinRoom: (code: string, name?: string) => Promise<RoomState | null>;
+  updateSettings: (settings: Partial<BoothSettings>) => void;
+  swapSeats: () => void;
+  setReady: (ready: boolean) => void;
+  setPhase: (phase: RoomPhase) => void;
+  submitFrame: (
+    shotIndex: number,
+    dataUrl: string,
+    liveFrames?: string[]
+  ) => Promise<boolean>;
+  toggleSelection: (shotIndex: number) => void;
+  confirmSelection: () => void;
+  sendEditorPatch: (patch: EditorPatch) => void;
+  sendCursor: (cursor: { x: number; y: number; active: boolean }) => void;
+  sendReaction: (emoji: string, x?: number) => void;
+  sendChat: (text: string) => void;
+  attachLocalStream: (stream: MediaStream | null) => void;
+}
+
+const PARTICIPANT_STORAGE_PREFIX = 'koma:participant:';
+const MAX_REACTIONS = 24;
+const MAX_MESSAGES = 100;
+
+function readStoredParticipantId(code: string): string | undefined {
+  if (typeof window === 'undefined') return undefined;
+  try {
+    return (
+      window.sessionStorage.getItem(
+        `${PARTICIPANT_STORAGE_PREFIX}${code.trim().toUpperCase()}`
+      ) ?? undefined
+    );
+  } catch {
+    return undefined;
+  }
+}
+
+function writeStoredParticipantId(code: string, participantId: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.setItem(
+      `${PARTICIPANT_STORAGE_PREFIX}${code.trim().toUpperCase()}`,
+      participantId
+    );
+  } catch {
+    // Ignore storage errors in restricted contexts
+  }
+}
+
+function buildIceServers(): RTCIceServer[] {
+  const servers: RTCIceServer[] = [{ urls: 'stun:stun.l.google.com:19302' }];
+  const turnUrl = process.env.NEXT_PUBLIC_TURN_URL;
+  if (turnUrl) {
+    servers.push({
+      urls: turnUrl,
+      ...(process.env.NEXT_PUBLIC_TURN_USERNAME
+        ? { username: process.env.NEXT_PUBLIC_TURN_USERNAME }
+        : {}),
+      ...(process.env.NEXT_PUBLIC_TURN_CREDENTIAL
+        ? { credential: process.env.NEXT_PUBLIC_TURN_CREDENTIAL }
+        : {}),
+    });
+  }
+  return servers;
+}
+
+function waitForSocketConnect(socket: Socket, timeoutMs = 8000): Promise<boolean> {
+  if (socket.connected) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const timer = window.setTimeout(() => {
+      socket.off('connect', onConnect);
+      resolve(false);
+    }, timeoutMs);
+    const onConnect = () => {
+      window.clearTimeout(timer);
+      resolve(true);
+    };
+    socket.once('connect', onConnect);
+    if (!socket.active) {
+      socket.connect();
+    }
+  });
+}
+
+export function useDuoRoom(): UseDuoRoomReturn {
+  const [connected, setConnected] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [room, setRoom] = useState<RoomState | null>(null);
+  const [participantId, setParticipantId] = useState<string | null>(null);
+  const [clockOffsetMs, setClockOffsetMs] = useState(0);
+  const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
+  const [micEnabled, setMicEnabled] = useState(false);
+  const [countdownPlan, setCountdownPlan] = useState<CountdownPlan | null>(null);
+  const [partnerCursor, setPartnerCursor] = useState<PartnerCursor | null>(null);
+  const [reactions, setReactions] = useState<ReactionEvent[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+
+  const socketRef = useRef<Socket | null>(null);
+  const roomRef = useRef<RoomState | null>(null);
+  const participantIdRef = useRef<string | null>(null);
+  const activeCodeRef = useRef<string | null>(null);
+  const activeNameRef = useRef<string | undefined>(undefined);
+
+  // WebRTC state refs (polite-peer pattern: seat === 1 is polite)
+  const pcRef = useRef<RTCPeerConnection | null>(null);
+  const localStreamRef = useRef<MediaStream | null>(null);
+  const extraMicTrackRef = useRef<MediaStreamTrack | null>(null);
+  const micEnabledRef = useRef(false);
+  const makingOfferRef = useRef(false);
+  const ignoreOfferRef = useRef(false);
+  const pendingIceRef = useRef<RTCIceCandidateInit[]>([]);
+  const reactionTimersRef = useRef<Set<number>>(new Set());
+
+  const me = useMemo(
+    () => room?.participants.find((p) => p.id === participantId) ?? null,
+    [room, participantId]
+  );
+
+  const partner = useMemo(
+    () => room?.participants.find((p) => p.id !== participantId) ?? null,
+    [room, participantId]
+  );
+
+  const isPoliteRef = useRef(false);
+  useEffect(() => {
+    isPoliteRef.current = me?.seat === 1;
+  }, [me?.seat]);
+
+  useEffect(() => {
+    roomRef.current = room;
+    if (room && room.phase !== 'shooting') {
+      setCountdownPlan(null);
+    }
+  }, [room]);
+
+  useEffect(() => {
+    participantIdRef.current = participantId;
+  }, [participantId]);
+
+  // ─── CLOCK OFFSET SYNC (3 SAMPLES, LOWEST-RTT WINNER) ───────────────────────
+
+  const syncClock = useCallback(async (socket: Socket) => {
+    const samples: Array<{ rtt: number; offset: number }> = [];
+    for (let i = 0; i < 3; i++) {
+      if (!socket.connected) break;
+      const t0 = Date.now();
+      const res = await new Promise<{
+        clientTime?: number;
+        serverTime?: number;
+      } | null>((resolve) => {
+        const timer = window.setTimeout(() => resolve(null), 2500);
+        socket.emit('clock:ping', { clientTime: t0 }, (ack: Record<string, unknown>) => {
+          window.clearTimeout(timer);
+          resolve(ack as { clientTime?: number; serverTime?: number });
+        });
+      });
+      const t1 = Date.now();
+      if (res && typeof res.serverTime === 'number') {
+        const rtt = Math.max(0, t1 - t0);
+        const offset = Math.round(res.serverTime - (t0 + rtt / 2));
+        samples.push({ rtt, offset });
+      }
+    }
+
+    if (samples.length > 0) {
+      samples.sort((a, b) => a.rtt - b.rtt);
+      setClockOffsetMs(samples[0].offset);
+    }
+  }, []);
+
+  // ─── WEBRTC PEER CONNECTION LIFECYCLE ───────────────────────────────────────
+
+  const closePeerConnection = useCallback(() => {
+    if (pcRef.current) {
+      try {
+        pcRef.current.onicecandidate = null;
+        pcRef.current.ontrack = null;
+        pcRef.current.onnegotiationneeded = null;
+        pcRef.current.onconnectionstatechange = null;
+        pcRef.current.close();
+      } catch {
+        // Ignore teardown errors
+      }
+      pcRef.current = null;
+    }
+    pendingIceRef.current = [];
+    makingOfferRef.current = false;
+    ignoreOfferRef.current = false;
+    setRemoteStream(null);
+  }, []);
+
+  const syncTracksToPeer = useCallback((pc: RTCPeerConnection, stream: MediaStream | null) => {
+    const senders = pc.getSenders();
+    const videoTrack = stream?.getVideoTracks()[0] ?? null;
+    const audioTrack =
+      stream?.getAudioTracks()[0] ?? extraMicTrackRef.current ?? null;
+
+    if (audioTrack) {
+      audioTrack.enabled = micEnabledRef.current;
+    }
+
+    const videoSender = senders.find((s) => s.track?.kind === 'video');
+    if (videoSender) {
+      void videoSender.replaceTrack(videoTrack);
+    } else if (videoTrack && stream) {
+      pc.addTrack(videoTrack, stream);
+    }
+
+    const audioSender = senders.find((s) => s.track?.kind === 'audio');
+    if (audioSender) {
+      void audioSender.replaceTrack(audioTrack);
+    } else if (audioTrack) {
+      pc.addTrack(audioTrack, stream ?? new MediaStream([audioTrack]));
+    }
+  }, []);
+
+  const ensurePeerConnection = useCallback((): RTCPeerConnection | null => {
+    if (typeof RTCPeerConnection === 'undefined') return null;
+    if (pcRef.current && pcRef.current.signalingState !== 'closed') {
+      return pcRef.current;
+    }
+
+    const pc = new RTCPeerConnection({ iceServers: buildIceServers() });
+    pcRef.current = pc;
+
+    pc.onicecandidate = (ev) => {
+      if (!ev.candidate || !socketRef.current || !activeCodeRef.current) return;
+      socketRef.current.emit('webrtc:signal', {
+        code: activeCodeRef.current,
+        type: 'ice',
+        data: ev.candidate.toJSON(),
+      });
+    };
+
+    pc.ontrack = (ev) => {
+      const incoming = ev.streams[0];
+      if (incoming) {
+        setRemoteStream(incoming);
+      } else {
+        setRemoteStream((prev) => {
+          const next = new MediaStream(prev ? prev.getTracks() : []);
+          if (!next.getTracks().some((t) => t.id === ev.track.id)) {
+            next.addTrack(ev.track);
+          }
+          return next;
+        });
+      }
+    };
+
+    pc.onnegotiationneeded = async () => {
+      if (!socketRef.current || !activeCodeRef.current) return;
+      if (pc.signalingState !== 'stable') return;
+      try {
+        makingOfferRef.current = true;
+        await pc.setLocalDescription();
+        if (pc.localDescription) {
+          socketRef.current.emit('webrtc:signal', {
+            code: activeCodeRef.current,
+            type: 'offer',
+            data: pc.localDescription.toJSON(),
+          });
+        }
+      } catch {
+        // Glare or transient state mismatch; handled on next negotiation
+      } finally {
+        makingOfferRef.current = false;
+      }
+    };
+
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === 'failed') {
+        try {
+          pc.restartIce();
+        } catch {
+          // Ignore if unsupported
+        }
+      } else if (pc.connectionState === 'closed') {
+        setRemoteStream(null);
+      }
+    };
+
+    syncTracksToPeer(pc, localStreamRef.current);
+    return pc;
+  }, [syncTracksToPeer]);
+
+  // Open or close RTCPeerConnection as partner connects/disconnects
+  const partnerId = partner?.id ?? null;
+  const partnerConnected = Boolean(partner?.connected);
+
+  useEffect(() => {
+    if (!partnerId || !partnerConnected) {
+      closePeerConnection();
+      setPartnerCursor(null);
+      return;
+    }
+
+    const pc = ensurePeerConnection();
+    if (!pc) return;
+
+    // Impolite peer (seat 0) initiates an offer even when local camera isn't attached yet
+    if (me?.seat === 0 && !localStreamRef.current && pc.signalingState === 'stable') {
+      const triggerOffer = async () => {
+        if (!socketRef.current || !activeCodeRef.current) return;
+        try {
+          makingOfferRef.current = true;
+          const offer = await pc.createOffer({
+            offerToReceiveVideo: true,
+            offerToReceiveAudio: true,
+          });
+          await pc.setLocalDescription(offer);
+          socketRef.current.emit('webrtc:signal', {
+            code: activeCodeRef.current,
+            type: 'offer',
+            data: pc.localDescription?.toJSON() ?? offer,
+          });
+        } catch {
+          // Ignore negotiation race
+        } finally {
+          makingOfferRef.current = false;
+        }
+      };
+      void triggerOffer();
+    }
+  }, [partnerId, partnerConnected, me?.seat, ensurePeerConnection, closePeerConnection]);
+
+  // ─── SOCKET.IO CONNECTION & LISTENERS ───────────────────────────────────────
+
+  useEffect(() => {
+    const socket = io({
+      path: '/socket.io',
+      transports: ['websocket', 'polling'],
+      autoConnect: true,
+    });
+    socketRef.current = socket;
+
+    const onConnect = () => {
+      setConnected(true);
+      setError(null);
+      void syncClock(socket);
+
+      // Rejoin automatically after transient socket reconnect
+      if (activeCodeRef.current) {
+        const storedId =
+          participantIdRef.current ??
+          readStoredParticipantId(activeCodeRef.current);
+        socket.emit(
+          'room:join',
+          {
+            code: activeCodeRef.current,
+            participantId: storedId,
+            name: activeNameRef.current,
+          },
+          (ack: {
+            ok?: boolean;
+            room?: RoomState;
+            participantId?: string;
+            error?: string;
+          }) => {
+            if (ack?.ok && ack.room && ack.participantId) {
+              writeStoredParticipantId(ack.room.code, ack.participantId);
+              setParticipantId(ack.participantId);
+              setRoom(ack.room);
+              setError(null);
+            }
+          }
+        );
+      }
+    };
+
+    const onDisconnect = () => {
+      setConnected(false);
+    };
+
+    const onRoomState = (nextRoom: RoomState) => {
+      setRoom(nextRoom);
+    };
+
+    const onCountdownStart = (plan: CountdownPlan) => {
+      setCountdownPlan(plan);
+    };
+
+    const onShotReady = (payload: {
+      code: string;
+      shot: RoomState['shots'][number];
+      allShotsComplete: boolean;
+    }) => {
+      setRoom((prev) => {
+        if (!prev || prev.code !== payload.code) return prev;
+        const exists = prev.shots.some((s) => s.index === payload.shot.index);
+        if (exists) return prev;
+        const shots = [...prev.shots, payload.shot].sort(
+          (a, b) => a.index - b.index
+        );
+        return { ...prev, shots };
+      });
+    };
+
+    const onEditorPatched = (payload: {
+      code: string;
+      patch: EditorPatch;
+      senderId: string;
+      editor?: EditorState;
+    }) => {
+      setRoom((prev) => {
+        if (!prev || prev.code !== payload.code) return prev;
+        const nextEditor =
+          payload.editor ?? applyEditorPatch(prev.editor, payload.patch);
+        return { ...prev, editor: nextEditor };
+      });
+    };
+
+    const onEditorCursor = (cursor: PartnerCursor) => {
+      setPartnerCursor(cursor.active ? cursor : null);
+    };
+
+    const onReaction = (event: ReactionEvent) => {
+      setReactions((prev) => [...prev, event].slice(-MAX_REACTIONS));
+      const timer = window.setTimeout(() => {
+        reactionTimersRef.current.delete(timer);
+        setReactions((prev) => prev.filter((r) => r.id !== event.id));
+      }, 2600);
+      reactionTimersRef.current.add(timer);
+    };
+
+    const onChat = (msg: ChatMessage) => {
+      setMessages((prev) => [...prev, msg].slice(-MAX_MESSAGES));
+    };
+
+    const onWebRtcSignal = async (payload: {
+      senderId: string;
+      type: 'offer' | 'answer' | 'ice';
+      data: RTCSessionDescriptionInit | RTCIceCandidateInit;
+    }) => {
+      const pc = ensurePeerConnection();
+      if (!pc) return;
+
+      try {
+        if (payload.type === 'offer' || payload.type === 'answer') {
+          const desc = payload.data as RTCSessionDescriptionInit;
+          const offerCollision =
+            payload.type === 'offer' &&
+            (makingOfferRef.current || pc.signalingState !== 'stable');
+
+          ignoreOfferRef.current = !isPoliteRef.current && offerCollision;
+          if (ignoreOfferRef.current) return;
+
+          await pc.setRemoteDescription(desc);
+
+          // Flush buffered ICE candidates now that remote description is applied
+          if (pendingIceRef.current.length > 0) {
+            const queued = pendingIceRef.current.splice(0);
+            for (const candidate of queued) {
+              try {
+                await pc.addIceCandidate(candidate);
+              } catch {
+                // Ignore stale ICE candidate
+              }
+            }
+          }
+
+          if (payload.type === 'offer') {
+            await pc.setLocalDescription();
+            if (pc.localDescription && activeCodeRef.current) {
+              socket.emit('webrtc:signal', {
+                code: activeCodeRef.current,
+                type: 'answer',
+                data: pc.localDescription.toJSON(),
+              });
+            }
+          }
+        } else if (payload.type === 'ice') {
+          const candidate = payload.data as RTCIceCandidateInit;
+          if (!pc.remoteDescription) {
+            pendingIceRef.current.push(candidate);
+            return;
+          }
+          try {
+            await pc.addIceCandidate(candidate);
+          } catch {
+            if (!ignoreOfferRef.current) {
+              // Ignore malformed/stale candidate
+            }
+          }
+        }
+      } catch {
+        // Keep WebRTC resilient to transient signaling races
+      }
+    };
+
+    socket.on('connect', onConnect);
+    socket.on('disconnect', onDisconnect);
+    socket.on('room:state', onRoomState);
+    socket.on('session:countdown-start', onCountdownStart);
+    socket.on('capture:shot-ready', onShotReady);
+    socket.on('editor:patched', onEditorPatched);
+    socket.on('editor:cursor', onEditorCursor);
+    socket.on('room:reaction', onReaction);
+    socket.on('room:chat', onChat);
+    socket.on('webrtc:signal', onWebRtcSignal);
+
+    return () => {
+      for (const timer of reactionTimersRef.current) {
+        window.clearTimeout(timer);
+      }
+      reactionTimersRef.current.clear();
+
+      if (extraMicTrackRef.current) {
+        try {
+          extraMicTrackRef.current.stop();
+        } catch {
+          // Ignore
+        }
+        extraMicTrackRef.current = null;
+      }
+
+      closePeerConnection();
+      socket.removeAllListeners();
+      socket.disconnect();
+      socketRef.current = null;
+    };
+  }, [closePeerConnection, ensurePeerConnection, syncClock]);
+
+  // ─── ROOM & SESSION ACTIONS ─────────────────────────────────────────────────
+
+  const createRoom = useCallback(
+    async (
+      name?: string,
+      settings?: Partial<BoothSettings>
+    ): Promise<RoomState | null> => {
+      const socket = socketRef.current;
+      if (!socket) return null;
+
+      const ok = await waitForSocketConnect(socket);
+      if (socketRef.current !== socket) return null;
+      if (!ok) {
+        setError('Unable to reach Koma studio server.');
+        return null;
+      }
+
+      activeNameRef.current = name;
+
+      return new Promise((resolve) => {
+        socket.emit(
+          'room:create',
+          { name, settings },
+          (ack: {
+            ok?: boolean;
+            room?: RoomState;
+            participantId?: string;
+            error?: string;
+          }) => {
+            if (socketRef.current !== socket) {
+              resolve(null);
+              return;
+            }
+            if (ack?.ok && ack.room && ack.participantId) {
+              activeCodeRef.current = ack.room.code;
+              writeStoredParticipantId(ack.room.code, ack.participantId);
+              setParticipantId(ack.participantId);
+              setRoom(ack.room);
+              setError(null);
+              void syncClock(socket);
+              resolve(ack.room);
+            } else {
+              setError(ack?.error ?? 'Failed to create room.');
+              resolve(null);
+            }
+          }
+        );
+      });
+    },
+    [syncClock]
+  );
+
+  const joinRoom = useCallback(
+    async (code: string, name?: string): Promise<RoomState | null> => {
+      const socket = socketRef.current;
+      if (!socket) return null;
+
+      const normalized = code.trim().toUpperCase();
+      const ok = await waitForSocketConnect(socket);
+      if (socketRef.current !== socket) return null;
+      if (!ok) {
+        setError('Unable to reach Koma studio server.');
+        return null;
+      }
+
+      const storedParticipantId = readStoredParticipantId(normalized);
+      activeNameRef.current = name;
+
+      return new Promise((resolve) => {
+        socket.emit(
+          'room:join',
+          { code: normalized, participantId: storedParticipantId, name },
+          (ack: {
+            ok?: boolean;
+            room?: RoomState;
+            participantId?: string;
+            error?: string;
+          }) => {
+            if (socketRef.current !== socket) {
+              resolve(null);
+              return;
+            }
+            if (ack?.ok && ack.room && ack.participantId) {
+              activeCodeRef.current = ack.room.code;
+              writeStoredParticipantId(ack.room.code, ack.participantId);
+              setParticipantId(ack.participantId);
+              setRoom(ack.room);
+              setError(null);
+              void syncClock(socket);
+              resolve(ack.room);
+            } else {
+              const message =
+                ack?.error === 'NOT_FOUND'
+                  ? 'Room not found. Double-check the 5-letter code.'
+                  : ack?.error === 'ROOM_FULL'
+                    ? 'This Duo room already has two people inside.'
+                    : ack?.error === 'INVALID_CODE'
+                      ? 'Please enter a valid 5-letter room code.'
+                      : 'Failed to join room.';
+              setError(message);
+              resolve(null);
+            }
+          }
+        );
+      });
+    },
+    [syncClock]
+  );
+
+  const updateSettings = useCallback((settings: Partial<BoothSettings>) => {
+    const socket = socketRef.current;
+    const code = activeCodeRef.current;
+    if (!socket || !code) return;
+    socket.emit('room:update-settings', { code, settings });
+  }, []);
+
+  const swapSeats = useCallback(() => {
+    const socket = socketRef.current;
+    const code = activeCodeRef.current;
+    if (!socket || !code) return;
+    socket.emit('room:swap-seats', { code });
+  }, []);
+
+  const setReady = useCallback((ready: boolean) => {
+    const socket = socketRef.current;
+    const code = activeCodeRef.current;
+    if (!socket || !code) return;
+    socket.emit(
+      'room:set-ready',
+      { code, ready },
+      (ack?: { ok?: boolean; room?: RoomState; countdown?: CountdownPlan }) => {
+        if (ack?.countdown) {
+          setCountdownPlan(ack.countdown);
+        }
+      }
+    );
+  }, []);
+
+  const setPhase = useCallback((phase: RoomPhase) => {
+    const socket = socketRef.current;
+    const code = activeCodeRef.current;
+    if (!socket || !code) return;
+    socket.emit('room:set-phase', { code, phase });
+  }, []);
+
+  const submitFrame = useCallback(
+    async (
+      shotIndex: number,
+      dataUrl: string,
+      liveFrames?: string[]
+    ): Promise<boolean> => {
+      const socket = socketRef.current;
+      const code = activeCodeRef.current;
+      if (!socket || !code) return false;
+
+      return new Promise((resolve) => {
+        const timer = window.setTimeout(() => resolve(false), 12_000);
+        socket.emit(
+          'capture:frame',
+          { code, shotIndex, dataUrl, liveFrames },
+          (ack?: { ok?: boolean }) => {
+            window.clearTimeout(timer);
+            resolve(Boolean(ack?.ok));
+          }
+        );
+      });
+    },
+    []
+  );
+
+  const toggleSelection = useCallback((shotIndex: number) => {
+    const socket = socketRef.current;
+    const code = activeCodeRef.current;
+    if (!socket || !code) return;
+    socket.emit('selection:toggle', { code, shotIndex });
+  }, []);
+
+  const confirmSelection = useCallback(() => {
+    const socket = socketRef.current;
+    const code = activeCodeRef.current;
+    if (!socket || !code) return;
+    socket.emit('selection:confirm', { code });
+  }, []);
+
+  const sendEditorPatch = useCallback((patch: EditorPatch) => {
+    const socket = socketRef.current;
+    const code = activeCodeRef.current;
+
+    // Optimistic local update for zero-latency sticker drag / doodle strokes
+    setRoom((prev) =>
+      prev ? { ...prev, editor: applyEditorPatch(prev.editor, patch) } : prev
+    );
+
+    if (!socket || !code) return;
+    socket.emit('editor:patch', { code, patch });
+  }, []);
+
+  const sendCursor = useCallback(
+    (cursor: { x: number; y: number; active: boolean }) => {
+      const socket = socketRef.current;
+      const code = activeCodeRef.current;
+      if (!socket || !code) return;
+      socket.emit('editor:cursor', { code, ...cursor });
+    },
+    []
+  );
+
+  const sendReaction = useCallback((emoji: string, x?: number) => {
+    const socket = socketRef.current;
+    const code = activeCodeRef.current;
+    if (!socket || !code) return;
+    socket.emit('room:reaction', { code, emoji, x });
+  }, []);
+
+  const sendChat = useCallback((text: string) => {
+    const socket = socketRef.current;
+    const code = activeCodeRef.current;
+    if (!socket || !code || !text.trim()) return;
+    socket.emit('room:chat', { code, text });
+  }, []);
+
+  const attachLocalStream = useCallback(
+    (stream: MediaStream | null) => {
+      localStreamRef.current = stream;
+      if (stream) {
+        for (const audioTrack of stream.getAudioTracks()) {
+          audioTrack.enabled = micEnabledRef.current;
+        }
+      }
+      if (pcRef.current && pcRef.current.signalingState !== 'closed') {
+        syncTracksToPeer(pcRef.current, stream);
+      }
+    },
+    [syncTracksToPeer]
+  );
+
+  const toggleMic = useCallback(() => {
+    const next = !micEnabledRef.current;
+    micEnabledRef.current = next;
+    setMicEnabled(next);
+
+    const stream = localStreamRef.current;
+    const audioTracks = stream?.getAudioTracks() ?? [];
+    if (audioTracks.length > 0) {
+      for (const track of audioTracks) {
+        track.enabled = next;
+      }
+      return;
+    }
+
+    if (extraMicTrackRef.current) {
+      extraMicTrackRef.current.enabled = next;
+      return;
+    }
+
+    // Lazily acquire microphone track only when user explicitly unmutes
+    if (
+      next &&
+      typeof navigator !== 'undefined' &&
+      navigator.mediaDevices?.getUserMedia
+    ) {
+      void navigator.mediaDevices
+        .getUserMedia({ audio: true })
+        .then((audioStream) => {
+          const track = audioStream.getAudioTracks()[0];
+          if (!track) return;
+          track.enabled = micEnabledRef.current;
+          extraMicTrackRef.current = track;
+          if (pcRef.current && pcRef.current.signalingState !== 'closed') {
+            syncTracksToPeer(pcRef.current, localStreamRef.current);
+          }
+        })
+        .catch(() => {
+          micEnabledRef.current = false;
+          setMicEnabled(false);
+        });
+    }
+  }, [syncTracksToPeer]);
+
+  return {
+    connected,
+    error,
+    room,
+    participantId,
+    me,
+    partner,
+    clockOffsetMs,
+    remoteStream,
+    micEnabled,
+    toggleMic,
+    countdownPlan,
+    partnerCursor,
+    reactions,
+    messages,
+    createRoom,
+    joinRoom,
+    updateSettings,
+    swapSeats,
+    setReady,
+    setPhase,
+    submitFrame,
+    toggleSelection,
+    confirmSelection,
+    sendEditorPatch,
+    sendCursor,
+    sendReaction,
+    sendChat,
+    attachLocalStream,
+  };
+}

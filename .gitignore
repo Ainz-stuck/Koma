@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+
+# Next.js build output
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+
+# Local share storage
+.koma-shares/
+
+# Environment
+.env*.local
+
+# Misc
+.DS_Store
+coverage/
+my-app/

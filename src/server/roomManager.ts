@@ -1,0 +1,824 @@
+import { customAlphabet, nanoid } from 'nanoid';
+import {
+  applyEditorPatch,
+  createDefaultBoothSettings,
+  createDefaultEditorState,
+  getRequiredShotCount,
+  type BoothSettings,
+  type BoothStyleId,
+  type CaptureMode,
+  type CapturedShot,
+  type EditorPatch,
+  type FilterId,
+  type FrameThemeId,
+  type LayoutId,
+  type Participant,
+  type RoomPhase,
+  type RoomState,
+  type SplitSceneId,
+} from '@/types/booth';
+
+export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export const ROOM_CODE_LENGTH = 5;
+
+const generateRoomCode = customAlphabet(ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH);
+const ROOM_CODE_RE = new RegExp(`^[${ROOM_CODE_ALPHABET}]{${ROOM_CODE_LENGTH}}$`);
+
+const VALID_STYLES = new Set<BoothStyleId>([
+  'classic',
+  'velvet',
+  'k-trend',
+  'meme',
+  'upload',
+]);
+const VALID_LAYOUTS = new Set<LayoutId>([
+  'strip-1x4',
+  'grid-2x2',
+  'strip-1x3',
+  'polaroid-1x1',
+]);
+const VALID_CAPTURE_MODES = new Set<CaptureMode>(['6-pick-4', 'direct']);
+const VALID_PHASES = new Set<RoomPhase>([
+  'lobby',
+  'shooting',
+  'selecting',
+  'editing',
+]);
+const VALID_SCENES = new Set<SplitSceneId>([
+  'none',
+  'velvet-curtain',
+  'paris-cafe',
+  'seoul-laundromat',
+  'karaoke-neon',
+  'tokyo-subway',
+  'sunny-picnic',
+]);
+const VALID_FILTERS = new Set<FilterId>([
+  'original',
+  'warm-film',
+  'seoul-soft',
+  'noir-1930',
+  'vintage-sepia',
+  'flash-35mm',
+  'dreamy-pastel',
+  'night-neon',
+]);
+const VALID_FRAMES = new Set<FrameThemeId>([
+  'ivory-classic',
+  'midnight-noir',
+  'cherry-check',
+  'film-35mm',
+  'pastel-clouds',
+  'velvet-gold',
+  'y2k-chrome',
+  'polaroid-paper',
+]);
+
+export const DUO_POSE_PROMPTS: readonly string[] = [
+  'Make a half-heart across the center seam',
+  'High-five the middle line together',
+  'Point dramatically at your partner',
+  'Lean in like you are whispering a secret',
+  'Back-to-back secret agent pose',
+  'Peace signs framed near your chin',
+  'Act shocked at whatever your partner is doing',
+  'Synchronized finger guns at the lens',
+  'Rest your chin on your hands and daydream',
+  'Hold an invisible teacup like royalty',
+  'Give your best movie-poster serious stare',
+  'Big candid laugh looking across the seam',
+  'Make matching cat ears with both hands',
+  'Cover one eye and flash a grin',
+  'Pretend you are leaning on the center border',
+  'Salute the camera in unison',
+  'Cheek-heart toward the middle line',
+  'Throw imaginary confetti in the air',
+];
+
+export interface CountdownStartPayload {
+  code: string;
+  totalShots: number;
+  countdownSec: 3 | 5;
+  shotTimestamps: number[];
+  prompts: string[];
+  startedAt: number;
+}
+
+export type JoinRoomResult =
+  | {
+      ok: true;
+      room: RoomState;
+      participant: Participant;
+      rejoined: boolean;
+    }
+  | {
+      ok: false;
+      error: 'INVALID_CODE' | 'NOT_FOUND' | 'ROOM_FULL';
+    };
+
+export interface ReadyResult {
+  room: RoomState;
+  countdown?: CountdownStartPayload;
+}
+
+export interface SubmitFrameInput {
+  code: string;
+  participantId: string;
+  shotIndex: number;
+  dataUrl: string;
+  liveFrames?: string[];
+}
+
+export interface SubmitFrameResult {
+  room: RoomState;
+  shot: CapturedShot | null;
+  allShotsComplete: boolean;
+}
+
+interface PendingSideFrame {
+  dataUrl: string;
+  liveFrames?: string[];
+}
+
+interface PendingShotSlot {
+  left?: PendingSideFrame;
+  right?: PendingSideFrame;
+}
+
+interface ActiveSession {
+  totalShots: number;
+  shotTimestamps: number[];
+  prompts: string[];
+  pendingFrames: Map<number, PendingShotSlot>;
+}
+
+interface InternalRoom {
+  state: RoomState;
+  session: ActiveSession | null;
+}
+
+export interface RoomManagerOptions {
+  now?: () => number;
+  random?: () => number;
+}
+
+export function normalizeRoomCode(code: string): string {
+  return code.trim().toUpperCase();
+}
+
+export function isValidRoomCode(code: string): boolean {
+  return ROOM_CODE_RE.test(normalizeRoomCode(code));
+}
+
+export function sanitizeParticipantName(
+  name: string | undefined,
+  fallback: string
+): string {
+  if (typeof name !== 'string') return fallback;
+  const cleaned = name.replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, 32);
+  return cleaned.length > 0 ? cleaned : fallback;
+}
+
+export function sanitizeBoothSettingsPatch(
+  patch: unknown
+): Partial<BoothSettings> {
+  if (!patch || typeof patch !== 'object') return {};
+  const raw = patch as Record<string, unknown>;
+  const out: Partial<BoothSettings> = {};
+
+  if (typeof raw.style === 'string' && VALID_STYLES.has(raw.style as BoothStyleId)) {
+    out.style = raw.style as BoothStyleId;
+  }
+  if (typeof raw.layout === 'string' && VALID_LAYOUTS.has(raw.layout as LayoutId)) {
+    out.layout = raw.layout as LayoutId;
+  }
+  if (
+    typeof raw.captureMode === 'string' &&
+    VALID_CAPTURE_MODES.has(raw.captureMode as CaptureMode)
+  ) {
+    out.captureMode = raw.captureMode as CaptureMode;
+  }
+  if (raw.countdownSec === 3 || raw.countdownSec === 5) {
+    out.countdownSec = raw.countdownSec;
+  }
+  if (typeof raw.posePrompts === 'boolean') {
+    out.posePrompts = raw.posePrompts;
+  }
+  if (
+    typeof raw.splitScene === 'string' &&
+    VALID_SCENES.has(raw.splitScene as SplitSceneId)
+  ) {
+    out.splitScene = raw.splitScene as SplitSceneId;
+  }
+  if (typeof raw.useAiBg === 'boolean') {
+    out.useAiBg = raw.useAiBg;
+  }
+  return out;
+}
+
+export function isValidRoomPhase(phase: unknown): phase is RoomPhase {
+  return typeof phase === 'string' && VALID_PHASES.has(phase as RoomPhase);
+}
+
+export function isValidEditorPatch(patch: unknown): patch is EditorPatch {
+  if (!patch || typeof patch !== 'object') return false;
+  const p = patch as Record<string, unknown>;
+  switch (p.type) {
+    case 'set-layout':
+      return typeof p.layout === 'string' && VALID_LAYOUTS.has(p.layout as LayoutId);
+    case 'set-filter':
+      return typeof p.filter === 'string' && VALID_FILTERS.has(p.filter as FilterId);
+    case 'set-grain':
+      return typeof p.grain === 'boolean';
+    case 'set-frame':
+      return (
+        typeof p.frameTheme === 'string' &&
+        VALID_FRAMES.has(p.frameTheme as FrameThemeId) &&
+        (p.customFrameColor === undefined ||
+          (typeof p.customFrameColor === 'string' && p.customFrameColor.length <= 32))
+      );
+    case 'set-caption':
+      return (
+        (p.title === undefined || typeof p.title === 'string') &&
+        (p.showDate === undefined || typeof p.showDate === 'boolean') &&
+        (p.dateText === undefined || typeof p.dateText === 'string') &&
+        (p.captionFont === undefined ||
+          p.captionFont === 'serif' ||
+          p.captionFont === 'handwritten' ||
+          p.captionFont === 'mono')
+      );
+    case 'sticker-add': {
+      const s = p.sticker as Record<string, unknown> | undefined;
+      return (
+        Boolean(s) &&
+        typeof s === 'object' &&
+        typeof s.id === 'string' &&
+        s.id.length > 0 &&
+        s.id.length <= 64 &&
+        typeof s.stickerId === 'string' &&
+        s.stickerId.length > 0 &&
+        s.stickerId.length <= 64 &&
+        typeof s.x === 'number' &&
+        typeof s.y === 'number' &&
+        typeof s.scale === 'number' &&
+        typeof s.rotation === 'number'
+      );
+    }
+    case 'sticker-update':
+      return (
+        typeof p.id === 'string' &&
+        p.id.length > 0 &&
+        Boolean(p.changes) &&
+        typeof p.changes === 'object'
+      );
+    case 'sticker-remove':
+    case 'doodle-remove':
+      return typeof p.id === 'string' && p.id.length > 0;
+    case 'doodle-add': {
+      const stroke = p.stroke as Record<string, unknown> | undefined;
+      return (
+        Boolean(stroke) &&
+        typeof stroke === 'object' &&
+        typeof stroke.id === 'string' &&
+        stroke.id.length > 0 &&
+        stroke.id.length <= 64 &&
+        typeof stroke.color === 'string' &&
+        stroke.color.length <= 32 &&
+        typeof stroke.size === 'number' &&
+        (stroke.mode === 'ink' || stroke.mode === 'neon') &&
+        Array.isArray(stroke.points) &&
+        stroke.points.length <= 2000 &&
+        stroke.points.every(
+          (pt) =>
+            Boolean(pt) &&
+            typeof pt === 'object' &&
+            typeof (pt as { x: unknown }).x === 'number' &&
+            typeof (pt as { y: unknown }).y === 'number'
+        )
+      );
+    }
+    case 'doodle-clear':
+      return true;
+    case 'replace-state': {
+      const st = p.state as Record<string, unknown> | undefined;
+      return (
+        Boolean(st) &&
+        typeof st === 'object' &&
+        typeof st.layout === 'string' &&
+        VALID_LAYOUTS.has(st.layout as LayoutId) &&
+        typeof st.filter === 'string' &&
+        VALID_FILTERS.has(st.filter as FilterId) &&
+        typeof st.frameTheme === 'string' &&
+        VALID_FRAMES.has(st.frameTheme as FrameThemeId) &&
+        typeof st.grain === 'boolean' &&
+        Array.isArray(st.stickers) &&
+        st.stickers.length <= 100 &&
+        Array.isArray(st.doodles) &&
+        st.doodles.length <= 200 &&
+        typeof st.title === 'string' &&
+        typeof st.showDate === 'boolean' &&
+        typeof st.dateText === 'string'
+      );
+    }
+    default:
+      return false;
+  }
+}
+
+function pickPrompts(count: number, random: () => number): string[] {
+  const pool = [...DUO_POSE_PROMPTS];
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    const tmp = pool[i];
+    pool[i] = pool[j];
+    pool[j] = tmp;
+  }
+  return pool.slice(0, Math.max(0, count));
+}
+
+export class RoomManager {
+  // shortcut: in-memory Map room store (single Node process, lost on restart); upgrade to Redis + Socket.io Redis adapter for multi-instance horizontal scaling.
+  private readonly rooms = new Map<string, InternalRoom>();
+  private readonly now: () => number;
+  private readonly random: () => number;
+
+  constructor(options: RoomManagerOptions = {}) {
+    this.now = options.now ?? Date.now;
+    this.random = options.random ?? Math.random;
+  }
+
+  private allocateCode(): string {
+    for (let attempt = 0; attempt < 32; attempt++) {
+      const candidate = generateRoomCode();
+      if (!this.rooms.has(candidate)) return candidate;
+    }
+    throw new Error('Unable to allocate unique room code');
+  }
+
+  private getInternal(code: string): InternalRoom | null {
+    const normalized = normalizeRoomCode(code);
+    if (!ROOM_CODE_RE.test(normalized)) return null;
+    return this.rooms.get(normalized) ?? null;
+  }
+
+  getRoom(code: string): RoomState | null {
+    return this.getInternal(code)?.state ?? null;
+  }
+
+  getRoomCount(): number {
+    return this.rooms.size;
+  }
+
+  createRoom(
+    hostId: string,
+    hostName?: string,
+    settingsPatch?: Partial<BoothSettings>
+  ): RoomState {
+    const code = this.allocateCode();
+    const now = this.now();
+    const settings = createDefaultBoothSettings(
+      sanitizeBoothSettingsPatch(settingsPatch)
+    );
+    const editor = createDefaultEditorState({ layout: settings.layout });
+    const host: Participant = {
+      id: hostId,
+      name: sanitizeParticipantName(hostName, 'Host'),
+      seat: 0,
+      ready: false,
+      connected: true,
+    };
+
+    const state: RoomState = {
+      code,
+      phase: 'lobby',
+      participants: [host],
+      settings,
+      shots: [],
+      selectedIndices: [],
+      editor,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    this.rooms.set(code, { state, session: null });
+    return state;
+  }
+
+  joinRoom(code: string, participantId: string, name?: string): JoinRoomResult {
+    const normalized = normalizeRoomCode(code);
+    if (!ROOM_CODE_RE.test(normalized)) {
+      return { ok: false, error: 'INVALID_CODE' };
+    }
+    const entry = this.rooms.get(normalized);
+    if (!entry) {
+      return { ok: false, error: 'NOT_FOUND' };
+    }
+
+    const { state } = entry;
+    const now = this.now();
+    const existing = state.participants.find((p) => p.id === participantId);
+
+    if (existing) {
+      existing.connected = true;
+      if (typeof name === 'string' && name.trim().length > 0) {
+        existing.name = sanitizeParticipantName(name, existing.name);
+      }
+      state.updatedAt = now;
+      return { ok: true, room: state, participant: existing, rejoined: true };
+    }
+
+    if (state.participants.length >= 2) {
+      return { ok: false, error: 'ROOM_FULL' };
+    }
+
+    const seat: 0 | 1 = state.participants.some((p) => p.seat === 0) ? 1 : 0;
+    const fallbackName = seat === 0 ? 'Host' : 'Guest';
+    const participant: Participant = {
+      id: participantId,
+      name: sanitizeParticipantName(name, fallbackName),
+      seat,
+      ready: false,
+      connected: true,
+    };
+
+    state.participants.push(participant);
+    state.updatedAt = now;
+    return { ok: true, room: state, participant, rejoined: false };
+  }
+
+  leaveRoom(
+    code: string,
+    participantId: string
+  ): { room: RoomState | null; removed: boolean } {
+    const entry = this.getInternal(code);
+    if (!entry) return { room: null, removed: false };
+
+    const { state } = entry;
+    const before = state.participants.length;
+    state.participants = state.participants.filter((p) => p.id !== participantId);
+    const removed = state.participants.length !== before;
+
+    if (!removed) return { room: state, removed: false };
+
+    if (state.participants.length === 0) {
+      this.rooms.delete(state.code);
+      return { room: null, removed: true };
+    }
+
+    if (state.phase === 'lobby') {
+      for (const p of state.participants) {
+        p.ready = false;
+      }
+    }
+    state.updatedAt = this.now();
+    return { room: state, removed: true };
+  }
+
+  setConnected(
+    code: string,
+    participantId: string,
+    connected: boolean
+  ): RoomState | null {
+    const entry = this.getInternal(code);
+    if (!entry) return null;
+
+    const participant = entry.state.participants.find((p) => p.id === participantId);
+    if (!participant) return null;
+
+    participant.connected = connected;
+    if (!connected && entry.state.phase === 'lobby') {
+      participant.ready = false;
+    }
+    entry.state.updatedAt = this.now();
+    return entry.state;
+  }
+
+  swapSeats(code: string): RoomState | null {
+    const entry = this.getInternal(code);
+    if (!entry) return null;
+
+    for (const p of entry.state.participants) {
+      p.seat = p.seat === 0 ? 1 : 0;
+    }
+    entry.state.updatedAt = this.now();
+    return entry.state;
+  }
+
+  updateSettings(
+    code: string,
+    patch: Partial<BoothSettings>
+  ): RoomState | null {
+    const entry = this.getInternal(code);
+    if (!entry) return null;
+
+    const sanitized = sanitizeBoothSettingsPatch(patch);
+    const { state } = entry;
+    state.settings = { ...state.settings, ...sanitized };
+
+    if (sanitized.layout !== undefined) {
+      state.editor = { ...state.editor, layout: sanitized.layout };
+      const maxSelect = getRequiredShotCount(sanitized.layout);
+      if (state.selectedIndices.length > maxSelect) {
+        state.selectedIndices = state.selectedIndices.slice(0, maxSelect);
+      }
+    }
+
+    state.updatedAt = this.now();
+    return state;
+  }
+
+  setReady(
+    code: string,
+    participantId: string,
+    ready: boolean
+  ): ReadyResult | null {
+    const entry = this.getInternal(code);
+    if (!entry) return null;
+
+    const { state } = entry;
+    const participant = state.participants.find((p) => p.id === participantId);
+    if (!participant) return null;
+
+    if (state.phase !== 'lobby') {
+      return { room: state };
+    }
+
+    participant.ready = Boolean(ready);
+    const now = this.now();
+    state.updatedAt = now;
+
+    const bothReady =
+      state.participants.length === 2 &&
+      state.participants.every((p) => p.connected && p.ready);
+
+    if (!bothReady) {
+      return { room: state };
+    }
+
+    const totalShots =
+      state.settings.captureMode === '6-pick-4'
+        ? 6
+        : getRequiredShotCount(state.settings.layout);
+    const firstShot = now + 1200 + state.settings.countdownSec * 1000;
+    const interval = state.settings.countdownSec * 1000 + 1600;
+    const shotTimestamps = Array.from(
+      { length: totalShots },
+      (_, idx) => firstShot + idx * interval
+    );
+    const prompts = state.settings.posePrompts
+      ? pickPrompts(totalShots, this.random)
+      : [];
+
+    state.phase = 'shooting';
+    state.shots = [];
+    state.selectedIndices = [];
+    state.updatedAt = now;
+
+    entry.session = {
+      totalShots,
+      shotTimestamps,
+      prompts,
+      pendingFrames: new Map(),
+    };
+
+    return {
+      room: state,
+      countdown: {
+        code: state.code,
+        totalShots,
+        countdownSec: state.settings.countdownSec,
+        shotTimestamps,
+        prompts,
+        startedAt: now,
+      },
+    };
+  }
+
+  submitFrame(input: SubmitFrameInput): SubmitFrameResult | null {
+    const entry = this.getInternal(input.code);
+    if (!entry) return null;
+
+    const { state } = entry;
+    if (state.phase !== 'shooting') return null;
+
+    const participant = state.participants.find(
+      (p) => p.id === input.participantId
+    );
+    if (!participant) return null;
+
+    const totalShots =
+      entry.session?.totalShots ??
+      (state.settings.captureMode === '6-pick-4'
+        ? 6
+        : getRequiredShotCount(state.settings.layout));
+
+    if (
+      !Number.isInteger(input.shotIndex) ||
+      input.shotIndex < 0 ||
+      input.shotIndex >= totalShots
+    ) {
+      return null;
+    }
+
+    // Already paired for this shot index: ignore duplicate gracefully.
+    if (state.shots.some((s) => s.index === input.shotIndex)) {
+      return { room: state, shot: null, allShotsComplete: false };
+    }
+
+    if (!entry.session) {
+      entry.session = {
+        totalShots,
+        shotTimestamps: [],
+        prompts: [],
+        pendingFrames: new Map(),
+      };
+    }
+
+    const slot = entry.session.pendingFrames.get(input.shotIndex) ?? {};
+    const sideFrame: PendingSideFrame = {
+      dataUrl: input.dataUrl,
+      ...(input.liveFrames && input.liveFrames.length > 0
+        ? { liveFrames: input.liveFrames }
+        : {}),
+    };
+
+    if (participant.seat === 0) {
+      slot.left = sideFrame;
+    } else {
+      slot.right = sideFrame;
+    }
+    entry.session.pendingFrames.set(input.shotIndex, slot);
+
+    const now = this.now();
+    state.updatedAt = now;
+
+    if (!slot.left || !slot.right) {
+      return { room: state, shot: null, allShotsComplete: false };
+    }
+
+    const leftLiveFrames =
+      slot.left.liveFrames && slot.left.liveFrames.length > 0
+        ? slot.left.liveFrames
+        : undefined;
+    const rightLiveFrames =
+      slot.right.liveFrames && slot.right.liveFrames.length > 0
+        ? slot.right.liveFrames
+        : undefined;
+    const pairedLiveFrames = leftLiveFrames ?? rightLiveFrames;
+
+    const prompt = entry.session.prompts[input.shotIndex];
+
+    const shot: CapturedShot = {
+      id: `shot-${input.shotIndex}-${nanoid(6)}`,
+      index: input.shotIndex,
+      dataUrl: slot.left.dataUrl,
+      leftDataUrl: slot.left.dataUrl,
+      rightDataUrl: slot.right.dataUrl,
+      ...(pairedLiveFrames ? { liveFrames: pairedLiveFrames } : {}),
+      ...(leftLiveFrames ? { leftLiveFrames } : {}),
+      ...(rightLiveFrames ? { rightLiveFrames } : {}),
+      ...(prompt ? { prompt } : {}),
+      createdAt: now,
+    };
+
+    entry.session.pendingFrames.delete(input.shotIndex);
+    state.shots.push(shot);
+    state.shots.sort((a, b) => a.index - b.index);
+
+    const allShotsComplete = state.shots.length >= totalShots;
+    if (allShotsComplete) {
+      if (state.settings.captureMode === '6-pick-4') {
+        state.phase = 'selecting';
+        state.selectedIndices = [];
+      } else {
+        state.phase = 'editing';
+        state.selectedIndices = state.shots.map((s) => s.index);
+      }
+      entry.session.pendingFrames.clear();
+    }
+
+    state.updatedAt = now;
+    return { room: state, shot, allShotsComplete };
+  }
+
+  toggleSelection(code: string, shotIndex: number): RoomState | null {
+    const entry = this.getInternal(code);
+    if (!entry) return null;
+
+    const { state } = entry;
+    if (!Number.isInteger(shotIndex)) return null;
+    if (!state.shots.some((s) => s.index === shotIndex)) return null;
+
+    const existingPos = state.selectedIndices.indexOf(shotIndex);
+    if (existingPos >= 0) {
+      state.selectedIndices = state.selectedIndices.filter(
+        (idx) => idx !== shotIndex
+      );
+    } else {
+      const maxAllowed = getRequiredShotCount(state.settings.layout);
+      if (state.selectedIndices.length >= maxAllowed) {
+        return state;
+      }
+      state.selectedIndices = [...state.selectedIndices, shotIndex];
+    }
+
+    state.updatedAt = this.now();
+    return state;
+  }
+
+  confirmSelection(code: string): RoomState | null {
+    const entry = this.getInternal(code);
+    if (!entry) return null;
+
+    const { state } = entry;
+    if (state.phase !== 'selecting') return null;
+
+    const required = Math.min(
+      getRequiredShotCount(state.settings.layout),
+      state.shots.length
+    );
+    if (required === 0 || state.selectedIndices.length !== required) {
+      return null;
+    }
+
+    state.phase = 'editing';
+    state.updatedAt = this.now();
+    return state;
+  }
+
+  setPhase(code: string, phase: RoomPhase): RoomState | null {
+    if (!isValidRoomPhase(phase)) return null;
+    const entry = this.getInternal(code);
+    if (!entry) return null;
+
+    const { state } = entry;
+    if (phase === 'lobby') {
+      for (const p of state.participants) {
+        p.ready = false;
+      }
+      state.shots = [];
+      state.selectedIndices = [];
+      entry.session = null;
+    } else if (phase === 'selecting') {
+      const validSet = new Set(state.shots.map((s) => s.index));
+      const maxAllowed = getRequiredShotCount(state.settings.layout);
+      state.selectedIndices = state.selectedIndices
+        .filter((idx) => validSet.has(idx))
+        .slice(0, maxAllowed);
+    } else if (phase === 'editing') {
+      if (state.selectedIndices.length === 0 && state.shots.length > 0) {
+        const take = Math.min(
+          getRequiredShotCount(state.settings.layout),
+          state.shots.length
+        );
+        state.selectedIndices = state.shots.slice(0, take).map((s) => s.index);
+      }
+    }
+
+    state.phase = phase;
+    state.updatedAt = this.now();
+    return state;
+  }
+
+  applyPatch(code: string, patch: EditorPatch): RoomState | null {
+    const entry = this.getInternal(code);
+    if (!entry) return null;
+
+    entry.state.editor = applyEditorPatch(entry.state.editor, patch);
+    if (patch.type === 'set-layout') {
+      entry.state.settings = { ...entry.state.settings, layout: patch.layout };
+    } else if (patch.type === 'replace-state') {
+      entry.state.settings = {
+        ...entry.state.settings,
+        layout: entry.state.editor.layout,
+      };
+    }
+    entry.state.updatedAt = this.now();
+    return entry.state;
+  }
+
+  cleanupStaleRooms(maxIdleMs = 30 * 60 * 1000): string[] {
+    const now = this.now();
+    const removed: string[] = [];
+    for (const [code, entry] of this.rooms.entries()) {
+      if (now - entry.state.updatedAt > maxIdleMs) {
+        this.rooms.delete(code);
+        removed.push(code);
+      }
+    }
+    return removed;
+  }
+
+  cleanupDisconnectedRooms(graceMs = 2 * 60 * 1000): string[] {
+    const now = this.now();
+    const removed: string[] = [];
+    for (const [code, entry] of this.rooms.entries()) {
+      const allDisconnected = entry.state.participants.every((p) => !p.connected);
+      if (allDisconnected && now - entry.state.updatedAt > graceMs) {
+        this.rooms.delete(code);
+        removed.push(code);
+      }
+    }
+    return removed;
+  }
+}

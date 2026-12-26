@@ -1,0 +1,53 @@
+# Koma — Real-Time Online Photobooth Studio
+
+**Koma** is a web photobooth studio for solo sessions and real-time synchronized long-distance Duo rooms, built with an analog photo-automat and Korean Life4Cuts aesthetic.
+
+## Features
+
+- **Solo, Upload & Live Duo Rooms**: Zero-login 5-letter room codes, invite links, and QR codes with live WebRTC preview (mic muted by default, 1-click toggle), floating reactions, and mini chat.
+- **Clock-Synchronized HD Capture**: NTP-style server clock offset sync fires both cameras at the exact same millisecond, pairing native local HD frames and pre-shutter motion bursts without WebRTC compression loss.
+- **Booth Styles & AI Split Scenes**: 5 studio presets (*Classic*, *1930s Velvet Automat*, *Korean Trend*, *Meme & Pose*, *Upload & Craft*), 6 panoramic split-scene backdrops with optional client-side `@mediapipe/tasks-vision` selfie segmentation, and synchronized pose prompts.
+- **6-Pick-4 Contact Sheet & Live Co-Editor**: Collaborative shot selection, 8 color grades, 8 procedural frame packs, 35 vector SVG stickers (drag/resize/rotate), Ink/Neon doodles + eraser, custom title/date captions, Undo/Redo, and 30Hz live partner cursors.
+- **Exports, Film Roll & Sharing**: `1×4`, `2×2`, `1×3`, and `1×1` Polaroid layouts exported as HD PNG, Phone Lockscreen (`1170×2532`), 4×6" 300-DPI dual-strip print sheets, Animated Live GIF, and WebM video—plus browser-local IndexedDB Film Roll and `/share/[id]` QR showcase pages.
+
+## Tech Stack
+
+- **App & UI**: Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS v4, `@phosphor-icons/react`
+- **Realtime**: Unified Node HTTP + Next.js + Socket.io custom server (`server.ts`), WebRTC (`RTCPeerConnection`)
+- **Media & Storage**: HTML5 Canvas 2D renderer, `@mediapipe/tasks-vision`, `gifenc`, `qrcode`, IndexedDB (`idb`)
+
+## Quick Start
+
+```bash
+npm install
+npm run dev
+```
+
+Open `http://localhost:3000/?home=1`. To test Duo sync locally on one machine, click **Start Duo Room** and then **Test Duo in 2nd Tab**.
+
+### Scripts
+
+| Command | Description |
+|---|---|
+| `npm run dev` | Start unified Next.js + Socket.io dev server (`http://localhost:3000`) |
+| `npm run build` | Build production Next.js bundle |
+| `npm run start` | Run unified production server (`server.ts`) |
+| `npm run typecheck` | Run TypeScript type checking (`tsc --noEmit`) |
+| `npm test` | Run Vitest unit & integration test suite |
+
+## Environment Variables
+
+All environment variables are optional—copy `.env.example` to `.env.local` if you need custom settings:
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `PORT` | `3000` | HTTP + Socket.io server port |
+| `HOSTNAME` | `0.0.0.0` | Server bind address |
+| `KOMA_SHARES_DIR` | `./.koma-shares` | Disk directory for `/share/[id]` uploads (10 MB max, 7-day TTL cleanup) |
+| `NEXT_PUBLIC_TURN_URL` | *(STUN only)* | Optional TURN server URL for strict NAT/firewall networks |
+| `NEXT_PUBLIC_TURN_USERNAME` | — | Optional TURN username |
+| `NEXT_PUBLIC_TURN_CREDENTIAL` | — | Optional TURN credential |
+
+## Deployment Notes
+
+Because Koma runs a persistent Socket.io server (`server.ts`) alongside Next.js, deploy to any Node host that supports WebSockets (e.g., Railway, Render, Fly.io, or a VPS) using `npm run build` and `npm run start`. Active rooms live in server memory; share links persist to `KOMA_SHARES_DIR`.
