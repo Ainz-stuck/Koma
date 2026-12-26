@@ -651,7 +651,10 @@ export function StripEditor({
 
       const pts = liveStrokeRef.current;
       const last = pts[pts.length - 1];
-      if (!last || Math.hypot(x - last.x, y - last.y) >= 0.003) {
+      if (
+        pts.length < 2000 &&
+        (!last || Math.hypot(x - last.x, y - last.y) >= 0.003)
+      ) {
         const next = [...pts, { x, y }];
         liveStrokeRef.current = next;
         setLiveStroke(next);

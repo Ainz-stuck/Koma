@@ -715,7 +715,7 @@ export function BoothLobby({
               <IslandButton
                 variant={me?.ready ? 'ink' : 'coral'}
                 size="lg"
-                disabled={!connected}
+                disabled={!connected || (!me?.ready && !localStream)}
                 onClick={() => onToggleReady?.(!me?.ready)}
                 className={`flex-1 justify-between ${
                   me?.ready

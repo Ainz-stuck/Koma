@@ -44,6 +44,7 @@ export default function SharePage() {
   const [viewFormat, setViewFormat] = useState<'png' | 'gif'>('png');
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!shareId) {
@@ -107,8 +108,18 @@ export default function SharePage() {
   };
 
   const handleDownloadAsset = async (url: string, filename: string) => {
+    setDownloadError(null);
     try {
       const res = await fetch(url);
+      if (res.status === 404) {
+        setShare(null);
+        setStatus('not-found');
+        return;
+      }
+      if (!res.ok) {
+        setDownloadError('Could not download this file. Please try again.');
+        return;
+      }
       const blob = await res.blob();
       const objUrl = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -120,7 +131,7 @@ export default function SharePage() {
       window.setTimeout(() => URL.revokeObjectURL(objUrl), 2500);
       playPhotoDrop();
     } catch {
-      window.open(url, '_blank', 'noopener,noreferrer');
+      setDownloadError('Download failed. Check your connection and try again.');
     }
   };
 
@@ -270,6 +281,11 @@ export default function SharePage() {
               )}
 
               <div className="mt-6 flex flex-col gap-2.5">
+                {downloadError && (
+                  <p className="rounded-xl bg-coral/10 px-3 py-2 text-xs text-coral-dark ring-1 ring-coral/25">
+                    {downloadError}
+                  </p>
+                )}
                 <IslandButton
                   variant="ink"
                   size="md"

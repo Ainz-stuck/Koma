@@ -688,6 +688,8 @@ function CameraCaptureStage({
   captureRef.current = captureCurrentSource;
   const pushBufferRef = useRef(pushPreShutterFrame);
   pushBufferRef.current = pushPreShutterFrame;
+  const duoShotsRef = useRef(duoShots);
+  duoShotsRef.current = duoShots;
 
   // Main synchronized requestAnimationFrame capture scheduler
   useEffect(() => {
@@ -696,14 +698,26 @@ function CameraCaptureStage({
     preBufferRef.current = new PreShutterBuffer(8);
     let cancelled = false;
     let rafId = 0;
+    const startNow =
+      mode === 'duo' ? Date.now() + clockOffsetRef.current : Date.now();
+    const pairedIndices = new Set(duoShotsRef.current.map((s) => s.index));
     let currentIdx = 0;
+    while (
+      currentIdx < activePlan.shotTimestamps.length &&
+      (pairedIndices.has(currentIdx) ||
+        activePlan.shotTimestamps[currentIdx] < startNow - 1500)
+    ) {
+      currentIdx += 1;
+    }
     let lastTickKey = '';
     let lastBufferPushMs = 0;
     const capturedIndices = new Set<number>();
     const soloCaptured: CapturedShot[] = [];
     let finishTimer: number | null = null;
 
-    setActiveShotIndex(0);
+    setActiveShotIndex(
+      Math.min(currentIdx, activePlan.shotTimestamps.length - 1)
+    );
     setDeveloping(false);
 
     const step = () => {
