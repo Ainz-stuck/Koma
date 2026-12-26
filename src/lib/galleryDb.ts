@@ -41,7 +41,7 @@ function getDb(): Promise<IDBPDatabase<KomaFilmRollDB>> | null {
   return dbPromise;
 }
 
-export async function saveStrip(record: SavedStripRecord): Promise<void> {
+async function saveStrip(record: SavedStripRecord): Promise<void> {
   const promise = getDb();
   if (!promise) return;
   const db = await promise;

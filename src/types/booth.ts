@@ -154,6 +154,15 @@ export interface PartnerCursor {
   active: boolean;
 }
 
+export interface CountdownPlan {
+  code?: string;
+  totalShots: number;
+  countdownSec: 3 | 5;
+  shotTimestamps: number[];
+  prompts: string[];
+  startedAt?: number;
+}
+
 export interface RoomState {
   code: string;
   phase: RoomPhase;

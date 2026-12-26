@@ -9,6 +9,7 @@ import {
   type BoothStyleId,
   type CaptureMode,
   type CapturedShot,
+  type CountdownPlan,
   type EditorPatch,
   type FilterId,
   type FrameThemeId,
@@ -86,14 +87,10 @@ export class RoomCapacityError extends Error {
 
 export { DUO_POSE_PROMPTS };
 
-export interface CountdownStartPayload {
+export type CountdownStartPayload = CountdownPlan & {
   code: string;
-  totalShots: number;
-  countdownSec: 3 | 5;
-  shotTimestamps: number[];
-  prompts: string[];
   startedAt: number;
-}
+};
 
 export type JoinRoomResult =
   | {
@@ -138,8 +135,10 @@ interface PendingShotSlot {
 
 interface ActiveSession {
   totalShots: number;
+  countdownSec: 3 | 5;
   shotTimestamps: number[];
   prompts: string[];
+  startedAt: number;
   pendingFrames: Map<number, PendingShotSlot>;
 }
 
@@ -387,6 +386,21 @@ export class RoomManager {
     return this.rooms.size;
   }
 
+  getActiveCountdown(code: string): CountdownStartPayload | null {
+    const entry = this.getInternal(code);
+    if (!entry || entry.state.phase !== 'shooting' || !entry.session) {
+      return null;
+    }
+    return {
+      code: entry.state.code,
+      totalShots: entry.session.totalShots,
+      countdownSec: entry.session.countdownSec,
+      shotTimestamps: entry.session.shotTimestamps,
+      prompts: entry.session.prompts,
+      startedAt: entry.session.startedAt,
+    };
+  }
+
   createRoom(
     hostId: string,
     hostName?: string,
@@ -601,8 +615,10 @@ export class RoomManager {
 
     entry.session = {
       totalShots,
+      countdownSec: state.settings.countdownSec,
       shotTimestamps,
       prompts,
+      startedAt: now,
       pendingFrames: new Map(),
     };
 
@@ -653,8 +669,10 @@ export class RoomManager {
     if (!entry.session) {
       entry.session = {
         totalShots,
+        countdownSec: state.settings.countdownSec,
         shotTimestamps: [],
         prompts: [],
+        startedAt: this.now(),
         pendingFrames: new Map(),
       };
     }
@@ -805,7 +823,7 @@ export class RoomManager {
   }
 
   setPhase(code: string, phase: RoomPhase): RoomState | null {
-    if (!isValidRoomPhase(phase)) return null;
+    if (!isValidRoomPhase(phase) || phase === 'shooting') return null;
     const entry = this.getInternal(code);
     if (!entry) return null;
 

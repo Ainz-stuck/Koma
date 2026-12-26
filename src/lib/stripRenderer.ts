@@ -55,6 +55,7 @@ export interface RenderStripOptions {
   scale?: number;
   liveFrameIndex?: number;
   selectedIndices?: number[];
+  shouldCancel?: () => boolean;
 }
 
 export function getLayoutSpec(layout: LayoutId): LayoutSpec {
@@ -472,12 +473,6 @@ export async function renderStripToCanvas(
   const targetW = Math.max(1, Math.round(spec.width * scale));
   const targetH = Math.max(1, Math.round(spec.height * scale));
 
-  if (canvas.width !== targetW) canvas.width = targetW;
-  if (canvas.height !== targetH) canvas.height = targetH;
-
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-
   const theme = getFrameThemeById(editor.frameTheme);
   const filter = getFilterById(editor.filter);
   const activeShots = getActiveShots(
@@ -511,6 +506,14 @@ export async function renderStripToCanvas(
       }))
     ),
   ]);
+
+  if (opts.shouldCancel?.()) return;
+
+  if (canvas.width !== targetW) canvas.width = targetW;
+  if (canvas.height !== targetH) canvas.height = targetH;
+
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
 
   ctx.save();
   ctx.setTransform(scale, 0, 0, scale, 0, 0);

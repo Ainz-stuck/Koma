@@ -132,6 +132,17 @@ function sanitizeText(value: unknown, fallback: string, maxLen: number): string 
   return cleaned.length > 0 ? cleaned : fallback;
 }
 
+let shareWriteQueue: Promise<void> = Promise.resolve();
+
+function withShareWriteLock<T>(task: () => Promise<T>): Promise<T> {
+  const next = shareWriteQueue.then(task, task);
+  shareWriteQueue = next.then(
+    () => undefined,
+    () => undefined
+  );
+  return next;
+}
+
 function getMaxTotalShareBytes(): number {
   const raw = process.env.KOMA_MAX_SHARES_BYTES?.trim();
   if (raw) {
@@ -244,27 +255,29 @@ export async function saveShare(
   };
 
   const dir = getSharesDir();
-  await fs.mkdir(dir, { recursive: true });
-  await ensureDiskBudget(dir, totalBytes + 512);
+  await withShareWriteLock(async () => {
+    await fs.mkdir(dir, { recursive: true });
+    await ensureDiskBudget(dir, totalBytes + 512);
 
-  // Write binary assets first so metadata (.json) only appears once assets exist on disk.
-  const assetWrites: Array<Promise<void>> = [
-    fs.writeFile(resolveShareFile(id, 'png'), pngBuf),
-  ];
-  if (gifBuf) {
-    assetWrites.push(fs.writeFile(resolveShareFile(id, 'gif'), gifBuf));
-  }
-  try {
-    await Promise.all(assetWrites);
-    await fs.writeFile(resolveShareFile(id, 'json'), JSON.stringify(meta), 'utf8');
-  } catch (err) {
-    await Promise.allSettled([
-      fs.unlink(resolveShareFile(id, 'png')),
-      fs.unlink(resolveShareFile(id, 'gif')),
-      fs.unlink(resolveShareFile(id, 'json')),
-    ]);
-    throw err;
-  }
+    // Write binary assets first so metadata (.json) only appears once assets exist on disk.
+    const assetWrites: Array<Promise<void>> = [
+      fs.writeFile(resolveShareFile(id, 'png'), pngBuf),
+    ];
+    if (gifBuf) {
+      assetWrites.push(fs.writeFile(resolveShareFile(id, 'gif'), gifBuf));
+    }
+    try {
+      await Promise.all(assetWrites);
+      await fs.writeFile(resolveShareFile(id, 'json'), JSON.stringify(meta), 'utf8');
+    } catch (err) {
+      await Promise.allSettled([
+        fs.unlink(resolveShareFile(id, 'png')),
+        fs.unlink(resolveShareFile(id, 'gif')),
+        fs.unlink(resolveShareFile(id, 'json')),
+      ]);
+      throw err;
+    }
+  });
 
   return {
     id,

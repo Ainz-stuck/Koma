@@ -94,7 +94,9 @@ export function ExportShareModal({
 
   const [savedToRoll, setSavedToRoll] = useState(false);
   const recordIdRef = useRef<string | null>(recordId ?? null);
-  recordIdRef.current = recordId ?? recordIdRef.current;
+  useEffect(() => {
+    recordIdRef.current = recordId ?? null;
+  }, [recordId]);
   const onSavedRecordIdRef = useRef(onSavedRecordId);
   onSavedRecordIdRef.current = onSavedRecordId;
 

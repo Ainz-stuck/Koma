@@ -6,6 +6,7 @@ import {
   applyEditorPatch,
   type BoothSettings,
   type ChatMessage,
+  type CountdownPlan,
   type EditorPatch,
   type EditorState,
   type Participant,
@@ -15,14 +16,7 @@ import {
   type RoomState,
 } from '@/types/booth';
 
-export interface CountdownPlan {
-  code: string;
-  totalShots: number;
-  countdownSec: 3 | 5;
-  shotTimestamps: number[];
-  prompts: string[];
-  startedAt: number;
-}
+export type { CountdownPlan };
 
 export interface UseDuoRoomReturn {
   connected: boolean;
@@ -414,12 +408,16 @@ export function useDuoRoom(): UseDuoRoomReturn {
             ok?: boolean;
             room?: RoomState;
             participantId?: string;
+            countdown?: CountdownPlan;
             error?: string;
           }) => {
             if (ack?.ok && ack.room && ack.participantId) {
               writeStoredParticipantId(ack.room.code, ack.participantId);
               setParticipantId(ack.participantId);
               setRoom(ack.room);
+              if (ack.countdown) {
+                setCountdownPlan(ack.countdown);
+              }
               setError(null);
             }
           }
@@ -608,6 +606,7 @@ export function useDuoRoom(): UseDuoRoomReturn {
             ok?: boolean;
             room?: RoomState;
             participantId?: string;
+            countdown?: CountdownPlan;
             error?: string;
           }) => {
             if (socketRef.current !== socket) {
@@ -619,6 +618,9 @@ export function useDuoRoom(): UseDuoRoomReturn {
               writeStoredParticipantId(ack.room.code, ack.participantId);
               setParticipantId(ack.participantId);
               setRoom(ack.room);
+              if (ack.countdown) {
+                setCountdownPlan(ack.countdown);
+              }
               setError(null);
               void syncClock(socket);
               resolve(ack.room);
@@ -657,6 +659,7 @@ export function useDuoRoom(): UseDuoRoomReturn {
             ok?: boolean;
             room?: RoomState;
             participantId?: string;
+            countdown?: CountdownPlan;
             error?: string;
           }) => {
             if (socketRef.current !== socket) {
@@ -668,6 +671,9 @@ export function useDuoRoom(): UseDuoRoomReturn {
               writeStoredParticipantId(ack.room.code, ack.participantId);
               setParticipantId(ack.participantId);
               setRoom(ack.room);
+              if (ack.countdown) {
+                setCountdownPlan(ack.countdown);
+              }
               setError(null);
               void syncClock(socket);
               resolve(ack.room);

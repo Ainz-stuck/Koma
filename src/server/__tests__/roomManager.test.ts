@@ -370,4 +370,51 @@ describe('RoomManager', () => {
     expect(rm.cleanupStaleRooms(30 * 60 * 1000)).toEqual([roomC.code]);
     expect(rm.getRoomCount()).toBe(0);
   });
+
+  it('handles all finalizeShootingSession branches, rejects direct setPhase(shooting), and exposes active countdown', () => {
+    const rm = new RoomManager();
+
+    // 1. Direct setPhase('shooting') is rejected
+    const r0 = rm.createRoom('h0', 'H0');
+    expect(rm.setPhase(r0.code, 'shooting')).toBeNull();
+    expect(rm.getActiveCountdown(r0.code)).toBeNull();
+
+    // 2. Zero paired shots -> resets cleanly to lobby with ready=false
+    rm.joinRoom(r0.code, 'g0', 'G0');
+    rm.setReady(r0.code, 'h0', true);
+    const start0 = rm.setReady(r0.code, 'g0', true);
+    expect(rm.getActiveCountdown(r0.code)).toEqual(start0?.countdown);
+
+    const resetLobby = rm.finalizeShootingSession(r0.code);
+    expect(resetLobby?.phase).toBe('lobby');
+    expect(resetLobby?.participants.every((p) => !p.ready)).toBe(true);
+    expect(rm.getActiveCountdown(r0.code)).toBeNull();
+
+    // 3. Partial 6-pick-4 with 5 paired shots (> 4 required) -> advances to selecting
+    const r1 = rm.createRoom('h1', 'H1', {
+      layout: 'strip-1x4',
+      captureMode: '6-pick-4',
+    });
+    rm.joinRoom(r1.code, 'g1', 'G1');
+    rm.setReady(r1.code, 'h1', true);
+    rm.setReady(r1.code, 'g1', true);
+    for (let i = 0; i < 5; i++) {
+      rm.submitFrame({
+        code: r1.code,
+        participantId: 'h1',
+        shotIndex: i,
+        dataUrl: `data:image/jpeg;base64,L${i}`,
+      });
+      rm.submitFrame({
+        code: r1.code,
+        participantId: 'g1',
+        shotIndex: i,
+        dataUrl: `data:image/jpeg;base64,R${i}`,
+      });
+    }
+    const toSelect = rm.finalizeShootingSession(r1.code);
+    expect(toSelect?.phase).toBe('selecting');
+    expect(toSelect?.shots).toHaveLength(5);
+    expect(toSelect?.selectedIndices).toEqual([]);
+  });
 });

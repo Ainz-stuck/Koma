@@ -265,6 +265,10 @@ export function StripEditor({
     initialRecordId ?? null
   );
 
+  useEffect(() => {
+    setSavedRecordId(initialRecordId ?? null);
+  }, [initialRecordId]);
+
   // Stage & canvas refs
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -432,6 +436,7 @@ export function StripEditor({
       scale: previewScale,
       selectedIndices,
       liveFrameIndex: isPlayingLive && hasLiveClips ? liveFrameIndex : undefined,
+      shouldCancel: () => renderSeqRef.current !== seq,
     }).catch(() => {
       // Ignore transient image decode cancellations
     });

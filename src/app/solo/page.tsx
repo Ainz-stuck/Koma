@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -60,6 +60,7 @@ function parseStyleParam(raw: string | null): BoothStyleId {
 }
 
 function SoloBoothInner() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const styleParam = searchParams.get('style');
   const modeParam = searchParams.get('mode');
@@ -97,17 +98,23 @@ function SoloBoothInner() {
   const [selectedIndices, setSelectedIndices] = useState<number[]>([]);
 
   // Saved strip hydration state (for ?edit=<id>)
+  const [activeRecordId, setActiveRecordId] = useState<string | undefined>(
+    editIdParam ?? undefined
+  );
   const [loadingSaved, setLoadingSaved] = useState<boolean>(
     Boolean(editIdParam)
   );
   const [savedNotFound, setSavedNotFound] = useState<boolean>(false);
 
-  // Local camera state
+  // Local camera state (separate user-selected device from auto-detected active device to avoid double-start)
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
-  const [selectedDeviceId, setSelectedDeviceId] = useState<string | undefined>(
+  const [requestedDeviceId, setRequestedDeviceId] = useState<
+    string | undefined
+  >(undefined);
+  const [activeDeviceId, setActiveDeviceId] = useState<string | undefined>(
     undefined
   );
   const [mirror, setMirror] = useState<boolean>(true);
@@ -125,12 +132,14 @@ function SoloBoothInner() {
   // Hydrate saved strip when ?edit=<id> is provided
   useEffect(() => {
     if (!editIdParam) {
+      setActiveRecordId(undefined);
       setLoadingSaved(false);
       setSavedNotFound(false);
       return;
     }
 
     let cancelled = false;
+    setActiveRecordId(editIdParam);
     setLoadingSaved(true);
     setSavedNotFound(false);
 
@@ -187,7 +196,7 @@ function SoloBoothInner() {
     let cancelled = false;
     setCameraError(null);
 
-    startCameraStream({ deviceId: selectedDeviceId, audio: false })
+    startCameraStream({ deviceId: requestedDeviceId, audio: false })
       .then(async (stream) => {
         if (cancelled) {
           stopMediaStream(stream);
@@ -202,11 +211,9 @@ function SoloBoothInner() {
         const videoDevices = await listVideoDevices();
         if (!cancelled) {
           setDevices(videoDevices);
-          if (!selectedDeviceId) {
-            const activeTrack = stream.getVideoTracks()[0];
-            const activeId = activeTrack?.getSettings()?.deviceId;
-            if (activeId) setSelectedDeviceId(activeId);
-          }
+          const activeTrack = stream.getVideoTracks()[0];
+          const activeId = activeTrack?.getSettings()?.deviceId;
+          if (activeId) setActiveDeviceId(activeId);
         }
       })
       .catch((err: unknown) => {
@@ -221,7 +228,7 @@ function SoloBoothInner() {
     return () => {
       cancelled = true;
     };
-  }, [needCamera, selectedDeviceId, cameraAttempt]);
+  }, [needCamera, requestedDeviceId, cameraAttempt]);
 
   // Ensure camera & segmenter are fully torn down on unmount
   useEffect(() => {
@@ -353,12 +360,16 @@ function SoloBoothInner() {
   const handleRetake = useCallback(() => {
     setShots([]);
     setSelectedIndices([]);
+    setActiveRecordId(undefined);
+    if (editIdParam) {
+      router.replace('/solo');
+    }
     if (uploadMode) {
       setPhase('shooting');
     } else {
       setPhase('lobby');
     }
-  }, [uploadMode]);
+  }, [uploadMode, editIdParam, router]);
 
   const requiredCount = useMemo(
     () => getRequiredShotCount(settings.layout),
@@ -446,8 +457,8 @@ function SoloBoothInner() {
         localStream={localStream}
         cameraError={cameraError}
         devices={devices}
-        selectedDeviceId={selectedDeviceId}
-        onSelectDevice={(id) => setSelectedDeviceId(id)}
+        selectedDeviceId={requestedDeviceId ?? activeDeviceId}
+        onSelectDevice={(id) => setRequestedDeviceId(id)}
         onRetryCamera={() => setCameraAttempt((n) => n + 1)}
         mirror={mirror}
         onToggleMirror={() => setMirror((m) => !m)}
@@ -506,7 +517,7 @@ function SoloBoothInner() {
       selectedIndices={selectedIndices}
       mode={editorMode}
       boothStyle={settings.style}
-      initialRecordId={editIdParam ?? undefined}
+      initialRecordId={activeRecordId}
       onPatch={handleEditorPatch}
       onRetake={handleRetake}
       onBackToSelect={

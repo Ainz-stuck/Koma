@@ -10,13 +10,20 @@ export const runtime = 'nodejs';
 // shortcut: in-memory per-IP upload rate window (20 shares/min); upgrade to Redis if running multiple instances.
 const SHARE_WINDOW_MS = 60_000;
 const SHARE_MAX_PER_WINDOW = 20;
+const MAX_TRACKED_CLIENTS = 1000;
+const MAX_REQUEST_BODY_BYTES = 15 * 1024 * 1024;
 const uploadHits = new Map<string, number[]>();
 
 function getClientKey(request: Request): string {
+  // Reverse proxies append the real client IP at the right; leftmost entries are client-spoofable.
   const forwarded = request.headers.get('x-forwarded-for');
   if (forwarded) {
-    const first = forwarded.split(',')[0]?.trim();
-    if (first) return first;
+    const parts = forwarded
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const rightmost = parts[parts.length - 1];
+    if (rightmost) return rightmost;
   }
   return request.headers.get('x-real-ip')?.trim() || 'local';
 }
@@ -31,16 +38,60 @@ function allowUpload(clientKey: string): boolean {
     uploadHits.set(clientKey, hits);
     return false;
   }
-  hits.push(now);
-  uploadHits.set(clientKey, hits);
-  if (uploadHits.size > 500) {
+
+  if (!uploadHits.has(clientKey) && uploadHits.size >= MAX_TRACKED_CLIENTS) {
     for (const [k, list] of uploadHits.entries()) {
       if (list.length === 0 || now - list[list.length - 1] > SHARE_WINDOW_MS) {
         uploadHits.delete(k);
       }
     }
+    if (uploadHits.size >= MAX_TRACKED_CLIENTS) {
+      const oldestKey = uploadHits.keys().next().value;
+      if (oldestKey !== undefined) uploadHits.delete(oldestKey);
+    }
   }
+
+  hits.push(now);
+  uploadHits.set(clientKey, hits);
   return true;
+}
+
+async function readJsonWithLimit(
+  request: Request,
+  maxBytes: number
+): Promise<CreateShareInput> {
+  const contentLength = request.headers.get('content-length');
+  if (contentLength) {
+    const declared = Number.parseInt(contentLength, 10);
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      throw new ShareValidationError('Share payload exceeds size limit', 413);
+    }
+  }
+
+  const reader = request.body?.getReader();
+  if (!reader) {
+    const text = await request.text();
+    if (Buffer.byteLength(text, 'utf8') > maxBytes) {
+      throw new ShareValidationError('Share payload exceeds size limit', 413);
+    }
+    return JSON.parse(text) as CreateShareInput;
+  }
+
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => {});
+      throw new ShareValidationError('Share payload exceeds size limit', 413);
+    }
+    chunks.push(value);
+  }
+
+  const text = Buffer.concat(chunks, total).toString('utf8');
+  return JSON.parse(text) as CreateShareInput;
 }
 
 export async function POST(request: Request): Promise<NextResponse> {
@@ -53,8 +104,11 @@ export async function POST(request: Request): Promise<NextResponse> {
 
   let body: CreateShareInput;
   try {
-    body = (await request.json()) as CreateShareInput;
-  } catch {
+    body = await readJsonWithLimit(request, MAX_REQUEST_BODY_BYTES);
+  } catch (err) {
+    if (err instanceof ShareValidationError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
     return NextResponse.json(
       { error: 'Invalid JSON request body' },
       { status: 400 }

@@ -16,11 +16,12 @@ import {
   normalizeRoomCode,
 } from '@/server/roomManager';
 
-const MAX_FRAME_STRING_LEN = 10 * 1024 * 1024;
+const MAX_FRAME_STRING_LEN = Math.floor(2.5 * 1024 * 1024);
 const MAX_LIVE_FRAMES = 12;
 const MAX_CHAT_LEN = 280;
 const MAX_EMOJI_LEN = 16;
 const DEFAULT_SHOOT_GRACE_MS = 10_000;
+const RASTER_IMAGE_DATA_URL_RE = /^data:image\/(?:jpeg|png|webp);base64,/i;
 
 interface SocketSessionData {
   roomCode?: string;
@@ -40,7 +41,7 @@ function clamp(value: number, min: number, max: number): number {
 function isImageDataUrl(value: unknown): value is string {
   return (
     typeof value === 'string' &&
-    value.startsWith('data:image/') &&
+    RASTER_IMAGE_DATA_URL_RE.test(value) &&
     value.length <= MAX_FRAME_STRING_LEN
   );
 }
@@ -117,6 +118,7 @@ export function attachSocketHandlers(
     const data = socket.data as SocketSessionData;
     const allowCreate = createRateGuard(10, 60_000);
     const allowJoin = createRateGuard(30, 60_000);
+    const allowFrame = createRateGuard(24, 60_000);
     const allowChat = createRateGuard(15, 10_000);
     const allowReaction = createRateGuard(30, 10_000);
     const allowPatch = createRateGuard(400, 5_000);
@@ -237,12 +239,19 @@ export function attachSocketHandlers(
         void socket.join(result.room.code);
 
         io.to(result.room.code).emit('room:state', result.room);
+        const activeCountdown = result.rejoined
+          ? rooms.getActiveCountdown(result.room.code)
+          : null;
+        if (activeCountdown) {
+          socket.emit('session:countdown-start', activeCountdown);
+        }
         respond(ack, {
           ok: true,
           room: result.room,
           participant: result.participant,
           participantId,
           rejoined: result.rejoined,
+          ...(activeCountdown ? { countdown: activeCountdown } : {}),
         });
       }
     );
@@ -325,13 +334,15 @@ export function attachSocketHandlers(
       'room:set-phase',
       (payload: { code?: unknown; phase?: unknown } = {}, ack?: AckFn) => {
         const member = resolveMembership(payload?.code);
-        if (!member || !isValidRoomPhase(payload?.phase)) {
+        if (
+          !member ||
+          !isValidRoomPhase(payload?.phase) ||
+          payload.phase === 'shooting'
+        ) {
           respond(ack, { ok: false, error: 'INVALID_REQUEST' });
           return;
         }
-        if (payload.phase !== 'shooting') {
-          clearShootTimer(member.code);
-        }
+        clearShootTimer(member.code);
         const room = rooms.setPhase(member.code, payload.phase as RoomPhase);
         if (!room) {
           respond(ack, { ok: false, error: 'NOT_FOUND' });
@@ -368,8 +379,15 @@ export function attachSocketHandlers(
         ack?: AckFn
       ) => {
         const member = resolveMembership(payload?.code);
+        if (!member) {
+          respond(ack, { ok: false, error: 'INVALID_FRAME' });
+          return;
+        }
+        if (!allowFrame()) {
+          respond(ack, { ok: false, error: 'RATE_LIMITED' });
+          return;
+        }
         if (
-          !member ||
           typeof payload?.shotIndex !== 'number' ||
           !Number.isInteger(payload.shotIndex) ||
           !isImageDataUrl(payload.dataUrl)

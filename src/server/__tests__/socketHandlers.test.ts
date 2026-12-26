@@ -229,4 +229,62 @@ describe('attachSocketHandlers', () => {
     expect(finalized.shots).toHaveLength(1);
     expect(finalized.selectedIndices).toEqual([0]);
   });
+
+  it('re-emits countdown on mid-shoot rejoin, blocks set-phase(shooting), and rejects SVG data URLs', async () => {
+    const h = await createHarness({ shootGraceMs: 5_000 });
+    const host = await h.connect();
+    const guest = await h.connect();
+
+    const created = await emitAck<{
+      ok: boolean;
+      room: RoomState;
+      participantId: string;
+    }>(host, 'room:create', { settings: { layout: 'strip-1x4', captureMode: 'direct' } });
+    const code = created.room.code;
+
+    // Direct set-phase('shooting') is rejected
+    const badPhase = await emitAck<{ ok: boolean; error?: string }>(
+      host,
+      'room:set-phase',
+      { code, phase: 'shooting' }
+    );
+    expect(badPhase).toEqual({ ok: false, error: 'INVALID_REQUEST' });
+
+    const joined = await emitAck<{
+      ok: boolean;
+      participantId: string;
+    }>(guest, 'room:join', { code });
+
+    await emitAck(host, 'room:set-ready', { code, ready: true });
+    await emitAck(guest, 'room:set-ready', { code, ready: true });
+
+    // SVG data URLs are rejected on capture:frame
+    const svgReject = await emitAck<{ ok: boolean; error?: string }>(
+      host,
+      'capture:frame',
+      { code, shotIndex: 0, dataUrl: 'data:image/svg+xml;base64,PHN2Zy8+' }
+    );
+    expect(svgReject).toEqual({ ok: false, error: 'INVALID_FRAME' });
+
+    // Guest drops and rejoins mid-shoot -> receives active countdown schedule again
+    guest.disconnect();
+    const guestReconnected = await h.connect();
+    const countdownPromise = new Promise<{ totalShots: number }>((resolve) => {
+      guestReconnected.once('session:countdown-start', (plan: { totalShots: number }) =>
+        resolve(plan)
+      );
+    });
+    const rejoined = await emitAck<{
+      ok: boolean;
+      rejoined: boolean;
+      countdown?: { totalShots: number };
+    }>(guestReconnected, 'room:join', {
+      code,
+      participantId: joined.participantId,
+    });
+    expect(rejoined.ok).toBe(true);
+    expect(rejoined.rejoined).toBe(true);
+    expect(rejoined.countdown?.totalShots).toBe(4);
+    expect((await countdownPromise).totalShots).toBe(4);
+  });
 });

@@ -351,4 +351,51 @@ describe('Shares API & ShareStore', () => {
     }
     expect(got429).toBe(true);
   });
+
+  it('rejects oversized raw request bodies before JSON parsing and serializes concurrent writes within budget', async () => {
+    const oversizedReq = new Request('http://localhost:3000/api/shares', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'content-length': String(20 * 1024 * 1024),
+        'x-forwarded-for': '198.51.100.88',
+      },
+      body: '{}',
+    });
+    expect((await postShare(oversizedReq)).status).toBe(413);
+
+    const prevMax = process.env.KOMA_MAX_SHARES_BYTES;
+    try {
+      process.env.KOMA_MAX_SHARES_BYTES = '1800';
+      const padPng = Buffer.alloc(600);
+      VALID_PNG_BYTES.copy(padPng, 0);
+      const dataUrl = `data:image/png;base64,${padPng.toString('base64')}`;
+
+      const responses = await Promise.all(
+        [0, 1, 2, 3].map((i) =>
+          postShare(
+            new Request('http://localhost:3000/api/shares', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'x-forwarded-for': `198.51.100.${90 + i}`,
+              },
+              body: JSON.stringify({ pngDataUrl: dataUrl }),
+            })
+          )
+        )
+      );
+      expect(responses.every((r) => r.status === 201)).toBe(true);
+
+      const files = await fs.readdir(tempDir);
+      let totalOnDisk = 0;
+      for (const name of files) {
+        totalOnDisk += (await fs.stat(path.join(tempDir, name))).size;
+      }
+      expect(totalOnDisk).toBeLessThanOrEqual(1800);
+    } finally {
+      if (prevMax === undefined) delete process.env.KOMA_MAX_SHARES_BYTES;
+      else process.env.KOMA_MAX_SHARES_BYTES = prevMax;
+    }
+  });
 });

@@ -98,12 +98,15 @@ function DuoRoomInner() {
   const [initializingRoom, setInitializingRoom] = useState(true);
   const initKeyRef = useRef<string | null>(null);
 
-  // Camera state
+  // Camera state (separate user-selected device from auto-detected active device to avoid double-start)
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
-  const [selectedDeviceId, setSelectedDeviceId] = useState<string | undefined>(
+  const [requestedDeviceId, setRequestedDeviceId] = useState<
+    string | undefined
+  >(undefined);
+  const [activeDeviceId, setActiveDeviceId] = useState<string | undefined>(
     undefined
   );
   const [mirror, setMirror] = useState<boolean>(true);
@@ -219,7 +222,7 @@ function DuoRoomInner() {
     let cancelled = false;
     setCameraError(null);
 
-    startCameraStream({ deviceId: selectedDeviceId, audio: true })
+    startCameraStream({ deviceId: requestedDeviceId, audio: true })
       .then(async (stream) => {
         if (cancelled) {
           stopMediaStream(stream);
@@ -235,11 +238,9 @@ function DuoRoomInner() {
         const videoDevices = await listVideoDevices();
         if (!cancelled) {
           setDevices(videoDevices);
-          if (!selectedDeviceId) {
-            const activeTrack = stream.getVideoTracks()[0];
-            const activeId = activeTrack?.getSettings()?.deviceId;
-            if (activeId) setSelectedDeviceId(activeId);
-          }
+          const activeTrack = stream.getVideoTracks()[0];
+          const activeId = activeTrack?.getSettings()?.deviceId;
+          if (activeId) setActiveDeviceId(activeId);
         }
       })
       .catch((err: unknown) => {
@@ -254,7 +255,7 @@ function DuoRoomInner() {
     return () => {
       cancelled = true;
     };
-  }, [selectedDeviceId, cameraAttempt, attachLocalStream]);
+  }, [requestedDeviceId, cameraAttempt, attachLocalStream]);
 
   // Clean up media stream & segmenter on unmount
   useEffect(() => {
@@ -428,8 +429,8 @@ function DuoRoomInner() {
         localStream={localStream}
         cameraError={cameraError}
         devices={devices}
-        selectedDeviceId={selectedDeviceId}
-        onSelectDevice={(id) => setSelectedDeviceId(id)}
+        selectedDeviceId={requestedDeviceId ?? activeDeviceId}
+        onSelectDevice={(id) => setRequestedDeviceId(id)}
         onRetryCamera={() => setCameraAttempt((n) => n + 1)}
         mirror={mirror}
         onToggleMirror={() => setMirror((m) => !m)}

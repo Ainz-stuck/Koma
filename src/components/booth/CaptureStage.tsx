@@ -54,19 +54,13 @@ import {
   type BoothSettings,
   type CapturedShot,
   type ChatMessage,
+  type CountdownPlan,
   type FilterId,
   type Participant,
   type ReactionEvent,
 } from '@/types/booth';
 
-export interface CountdownPlan {
-  code?: string;
-  totalShots: number;
-  countdownSec: 3 | 5;
-  shotTimestamps: number[];
-  prompts: string[];
-  startedAt?: number;
-}
+export type { CountdownPlan };
 
 export interface CaptureStageProps {
   mode: 'solo' | 'duo';
