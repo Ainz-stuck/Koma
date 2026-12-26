@@ -273,6 +273,7 @@ export function attachSocketHandlers(
           code?: unknown;
           name?: unknown;
           city?: unknown;
+          mirrored?: unknown;
         } = {},
         ack?: AckFn
       ) => {
@@ -289,7 +290,9 @@ export function attachSocketHandlers(
           (payload?.name !== undefined && typeof payload.name !== 'string') ||
           (payload?.city !== undefined &&
             payload.city !== null &&
-            typeof payload.city !== 'string')
+            typeof payload.city !== 'string') ||
+          (payload?.mirrored !== undefined &&
+            typeof payload.mirrored !== 'boolean')
         ) {
           respond(ack, { ok: false, error: 'INVALID_REQUEST' });
           return;
@@ -297,7 +300,11 @@ export function attachSocketHandlers(
         const room = rooms.updateParticipantProfile(
           member.code,
           member.participantId,
-          { name: payload?.name, city: payload?.city }
+          {
+            name: payload?.name,
+            city: payload?.city,
+            mirrored: payload?.mirrored,
+          }
         );
         if (!room) {
           respond(ack, { ok: false, error: 'NOT_FOUND' });
@@ -492,7 +499,9 @@ export function attachSocketHandlers(
             shot: res.shot,
             allShotsComplete: res.allShotsComplete,
           });
-          io.to(member.code).emit('room:state', res.room);
+          if (res.allShotsComplete) {
+            io.to(member.code).emit('room:state', res.room);
+          }
         }
 
         respond(ack, {
@@ -520,8 +529,13 @@ export function attachSocketHandlers(
           respond(ack, { ok: false, error: 'NOT_FOUND' });
           return;
         }
-        io.to(member.code).emit('room:state', room);
-        respond(ack, { ok: true, room });
+        const delta = {
+          code: member.code,
+          selectedIndices: room.selectedIndices,
+          phase: room.phase,
+        };
+        io.to(member.code).emit('room:selection', delta);
+        respond(ack, { ok: true, ...delta });
       }
     );
 
@@ -538,8 +552,13 @@ export function attachSocketHandlers(
           respond(ack, { ok: false, error: 'SELECTION_INCOMPLETE' });
           return;
         }
-        io.to(member.code).emit('room:state', room);
-        respond(ack, { ok: true, room });
+        const delta = {
+          code: member.code,
+          selectedIndices: room.selectedIndices,
+          phase: room.phase,
+        };
+        io.to(member.code).emit('room:selection', delta);
+        respond(ack, { ok: true, ...delta });
       }
     );
 
@@ -547,26 +566,50 @@ export function attachSocketHandlers(
       'editor:patch',
       (payload: { code?: unknown; patch?: unknown } = {}, ack?: AckFn) => {
         const member = resolveMembership(payload?.code);
+        const existingRoom = member ? rooms.getRoom(member.code) : null;
         if (!member || !isValidEditorPatch(payload?.patch)) {
-          respond(ack, { ok: false, error: 'INVALID_PATCH' });
+          respond(ack, {
+            ok: false,
+            error: 'INVALID_PATCH',
+            ...(existingRoom ? { editor: existingRoom.editor } : {}),
+          });
           return;
         }
         if (!allowPatch()) {
-          respond(ack, { ok: false, error: 'RATE_LIMITED' });
+          respond(ack, {
+            ok: false,
+            error: 'RATE_LIMITED',
+            ...(existingRoom ? { editor: existingRoom.editor } : {}),
+          });
           return;
         }
         let room;
         try {
           room = rooms.applyPatch(member.code, payload.patch as EditorPatch);
         } catch {
-          respond(ack, { ok: false, error: 'INVALID_PATCH' });
+          respond(ack, {
+            ok: false,
+            error: 'INVALID_PATCH',
+            ...(existingRoom ? { editor: existingRoom.editor } : {}),
+          });
           return;
         }
         if (!room) {
-          const exists = Boolean(rooms.getRoom(member.code));
+          const current = rooms.getRoom(member.code);
+          const patch = payload.patch as EditorPatch;
+          const isCustomStickerPatch =
+            (patch.type === 'sticker-add' &&
+              patch.sticker.customSrc !== undefined) ||
+            (patch.type === 'sticker-update' &&
+              patch.changes.customSrc !== undefined);
           respond(ack, {
             ok: false,
-            error: exists ? 'CUSTOM_STICKER_LIMIT' : 'NOT_FOUND',
+            error: !current
+              ? 'NOT_FOUND'
+              : isCustomStickerPatch
+                ? 'CUSTOM_STICKER_LIMIT'
+                : 'EDITOR_LIMIT',
+            ...(current ? { editor: current.editor } : {}),
           });
           return;
         }
@@ -575,8 +618,13 @@ export function attachSocketHandlers(
           patch: payload.patch,
           senderId: member.participantId,
           editor: room.editor,
+          selectedIndices: room.selectedIndices,
         });
-        respond(ack, { ok: true, editor: room.editor });
+        respond(ack, {
+          ok: true,
+          editor: room.editor,
+          selectedIndices: room.selectedIndices,
+        });
       }
     );
 

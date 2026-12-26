@@ -28,26 +28,19 @@ import {
   IslandLink,
   Reveal,
 } from '@/components/ui/StudioPrimitives';
+import { useMediaPipeHandles } from '@/hooks/useBoothVision';
 import { useDuoRoom } from '@/hooks/useDuoRoom';
 import {
   listVideoDevices,
   startCameraStream,
   stopMediaStream,
 } from '@/lib/camera';
-import {
-  createFaceLandmarker,
-  type FaceLandmarkerHandle,
-} from '@/lib/faceProps';
 import { BOOTH_STYLES, getBoothStyleById } from '@/lib/presets';
 import {
   readUserProfile,
   writeUserProfile,
   type UserProfile,
 } from '@/lib/profile';
-import {
-  createSelfieSegmenter,
-  type SelfieSegmenterHandle,
-} from '@/lib/segmentation';
 import {
   getRequiredShotCount,
   type BoothSettings,
@@ -123,15 +116,6 @@ function DuoRoomInner() {
   const [mirror, setMirror] = useState<boolean>(true);
   const [cameraAttempt, setCameraAttempt] = useState<number>(0);
 
-  // Lazy AI background segmenter
-  const [segmenter, setSegmenter] = useState<SelfieSegmenterHandle | null>(
-    null
-  );
-  const segmenterRef = useRef<SelfieSegmenterHandle | null>(null);
-  const [segmenterStatus, setSegmenterStatus] = useState<
-    'idle' | 'loading' | 'ready' | 'unavailable'
-  >('idle');
-
   // Local Name & City identity (hydrated from localStorage + debounced room sync)
   const [profile, setProfile] = useState<UserProfile>({ name: '', city: '' });
   const profileRef = useRef<UserProfile>({ name: '', city: '' });
@@ -170,6 +154,14 @@ function DuoRoomInner() {
     [updateProfile]
   );
 
+  const handleToggleMirror = useCallback(() => {
+    setMirror((prev) => {
+      const next = !prev;
+      updateProfile({ mirrored: next });
+      return next;
+    });
+  }, [updateProfile]);
+
   const handleToggleReady = useCallback(
     (ready: boolean) => {
       flushProfileSync();
@@ -178,14 +170,8 @@ function DuoRoomInner() {
     [flushProfileSync, setReady]
   );
 
-  // Local per-person AR Face Prop landmarker
+  // Local per-person AR Face Prop selection
   const [faceProp, setFaceProp] = useState<FacePropId>('none');
-  const [faceLandmarker, setFaceLandmarker] =
-    useState<FaceLandmarkerHandle | null>(null);
-  const faceLandmarkerRef = useRef<FaceLandmarkerHandle | null>(null);
-  const [faceLandmarkerStatus, setFaceLandmarkerStatus] = useState<
-    'idle' | 'loading' | 'ready' | 'unavailable'
-  >('idle');
 
   // Create or Join Duo Room on mount / code change once socket is connected
   useEffect(() => {
@@ -287,8 +273,20 @@ function DuoRoomInner() {
     sendEditorPatch,
   ]);
 
-  // Start local camera + optional mic (gracefully falls back to video-only)
+  // Start local camera + optional mic only once room exists (never prompt on invalid/full room errors)
+  const hasRoom = Boolean(room);
+
   useEffect(() => {
+    if (!hasRoom) {
+      if (localStreamRef.current) {
+        attachLocalStream(null);
+        stopMediaStream(localStreamRef.current);
+        localStreamRef.current = null;
+        setLocalStream(null);
+      }
+      return;
+    }
+
     let cancelled = false;
     setCameraError(null);
 
@@ -325,9 +323,9 @@ function DuoRoomInner() {
     return () => {
       cancelled = true;
     };
-  }, [requestedDeviceId, cameraAttempt, attachLocalStream]);
+  }, [hasRoom, requestedDeviceId, cameraAttempt, attachLocalStream]);
 
-  // Clean up media stream, profile debounce, segmenter & face landmarker on unmount
+  // Clean up media stream and profile debounce on unmount
   useEffect(() => {
     return () => {
       if (profileSyncTimerRef.current !== null) {
@@ -339,101 +337,27 @@ function DuoRoomInner() {
         stopMediaStream(localStreamRef.current);
         localStreamRef.current = null;
       }
-      if (segmenterRef.current) {
-        segmenterRef.current.close();
-        segmenterRef.current = null;
-      }
-      if (faceLandmarkerRef.current) {
-        faceLandmarkerRef.current.close();
-        faceLandmarkerRef.current = null;
-      }
     };
   }, [attachLocalStream]);
 
-  // Lazy-load AI background segmenter only when enabled in lobby/shooting
+  // Lazy-load AI background segmenter & AR FaceLandmarker only when enabled in lobby/shooting
   const needSegmenter = Boolean(
     room &&
       (room.phase === 'lobby' || room.phase === 'shooting') &&
       room.settings.useAiBg &&
       room.settings.splitScene !== 'none'
   );
-
-  useEffect(() => {
-    if (!needSegmenter) return;
-    if (segmenterRef.current) {
-      setSegmenterStatus('ready');
-      return;
-    }
-
-    let cancelled = false;
-    setSegmenterStatus('loading');
-
-    createSelfieSegmenter()
-      .then((handle) => {
-        if (cancelled) {
-          handle?.close();
-          return;
-        }
-        if (handle) {
-          segmenterRef.current = handle;
-          setSegmenter(handle);
-          setSegmenterStatus('ready');
-        } else {
-          setSegmenterStatus('unavailable');
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setSegmenterStatus('unavailable');
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [needSegmenter]);
-
-  // Lazy-load AR FaceLandmarker only when an AR prop is selected in lobby/shooting
   const needFaceLandmarker = Boolean(
     room &&
       (room.phase === 'lobby' || room.phase === 'shooting') &&
       faceProp !== 'none'
   );
-
-  useEffect(() => {
-    if (!needFaceLandmarker) return;
-    if (faceLandmarkerRef.current) {
-      setFaceLandmarkerStatus('ready');
-      return;
-    }
-
-    let cancelled = false;
-    setFaceLandmarkerStatus('loading');
-
-    createFaceLandmarker()
-      .then((handle) => {
-        if (cancelled) {
-          handle?.close();
-          return;
-        }
-        if (handle) {
-          faceLandmarkerRef.current = handle;
-          setFaceLandmarker(handle);
-          setFaceLandmarkerStatus('ready');
-        } else {
-          setFaceLandmarkerStatus('unavailable');
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setFaceLandmarkerStatus('unavailable');
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [needFaceLandmarker]);
+  const {
+    segmenter,
+    segmenterStatus,
+    faceLandmarker,
+    faceLandmarkerStatus,
+  } = useMediaPipeHandles(needSegmenter, needFaceLandmarker);
 
   // Sync booth style's default filter & frame theme into shared editor when style changes
   const handleUpdateSettings = useCallback(
@@ -553,7 +477,7 @@ function DuoRoomInner() {
         onSelectDevice={(id) => setRequestedDeviceId(id)}
         onRetryCamera={() => setCameraAttempt((n) => n + 1)}
         mirror={mirror}
-        onToggleMirror={() => setMirror((m) => !m)}
+        onToggleMirror={handleToggleMirror}
         segmenter={segmenter}
         segmenterStatus={segmenterStatus}
         userName={profile.name}

@@ -26,15 +26,12 @@ import {
   IslandLink,
   Reveal,
 } from '@/components/ui/StudioPrimitives';
+import { useMediaPipeHandles } from '@/hooks/useBoothVision';
 import {
   listVideoDevices,
   startCameraStream,
   stopMediaStream,
 } from '@/lib/camera';
-import {
-  createFaceLandmarker,
-  type FaceLandmarkerHandle,
-} from '@/lib/faceProps';
 import { getStrip } from '@/lib/galleryDb';
 import { BOOTH_STYLES, getBoothStyleById } from '@/lib/presets';
 import {
@@ -44,10 +41,6 @@ import {
   writeUserProfile,
   type UserProfile,
 } from '@/lib/profile';
-import {
-  createSelfieSegmenter,
-  type SelfieSegmenterHandle,
-} from '@/lib/segmentation';
 import {
   applyEditorPatch,
   createDefaultBoothSettings,
@@ -132,15 +125,6 @@ function SoloBoothInner() {
   const [mirror, setMirror] = useState<boolean>(true);
   const [cameraAttempt, setCameraAttempt] = useState<number>(0);
 
-  // Lazy AI background segmenter
-  const [segmenter, setSegmenter] = useState<SelfieSegmenterHandle | null>(
-    null
-  );
-  const segmenterRef = useRef<SelfieSegmenterHandle | null>(null);
-  const [segmenterStatus, setSegmenterStatus] = useState<
-    'idle' | 'loading' | 'ready' | 'unavailable'
-  >('idle');
-
   // Local Name & City identity (hydrated from localStorage on client)
   const [profile, setProfile] = useState<UserProfile>({ name: '', city: '' });
 
@@ -156,14 +140,8 @@ function SoloBoothInner() {
     []
   );
 
-  // Lazy AR Face Prop landmarker
+  // Lazy AR Face Prop selection
   const [faceProp, setFaceProp] = useState<FacePropId>('none');
-  const [faceLandmarker, setFaceLandmarker] =
-    useState<FaceLandmarkerHandle | null>(null);
-  const faceLandmarkerRef = useRef<FaceLandmarkerHandle | null>(null);
-  const [faceLandmarkerStatus, setFaceLandmarkerStatus] = useState<
-    'idle' | 'loading' | 'ready' | 'unavailable'
-  >('idle');
 
   // Hydrate saved strip when ?edit=<id> is provided
   useEffect(() => {
@@ -266,100 +244,26 @@ function SoloBoothInner() {
     };
   }, [needCamera, requestedDeviceId, cameraAttempt]);
 
-  // Ensure camera, segmenter & face landmarker are fully torn down on unmount
+  // Ensure camera is fully torn down on unmount
   useEffect(() => {
     return () => {
       if (localStreamRef.current) {
         stopMediaStream(localStreamRef.current);
         localStreamRef.current = null;
       }
-      if (segmenterRef.current) {
-        segmenterRef.current.close();
-        segmenterRef.current = null;
-      }
-      if (faceLandmarkerRef.current) {
-        faceLandmarkerRef.current.close();
-        faceLandmarkerRef.current = null;
-      }
     };
   }, []);
 
-  // Lazy-load MediaPipe SelfieSegmenter only when AI bg is enabled
+  // Lazy-load MediaPipe SelfieSegmenter and FaceLandmarker only when enabled
   const needSegmenter =
     needCamera && settings.useAiBg && settings.splitScene !== 'none';
-
-  useEffect(() => {
-    if (!needSegmenter) return;
-    if (segmenterRef.current) {
-      setSegmenterStatus('ready');
-      return;
-    }
-
-    let cancelled = false;
-    setSegmenterStatus('loading');
-
-    createSelfieSegmenter()
-      .then((handle) => {
-        if (cancelled) {
-          handle?.close();
-          return;
-        }
-        if (handle) {
-          segmenterRef.current = handle;
-          setSegmenter(handle);
-          setSegmenterStatus('ready');
-        } else {
-          setSegmenterStatus('unavailable');
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setSegmenterStatus('unavailable');
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [needSegmenter]);
-
-  // Lazy-load MediaPipe FaceLandmarker only when an AR face prop is selected
   const needFaceLandmarker = needCamera && faceProp !== 'none';
-
-  useEffect(() => {
-    if (!needFaceLandmarker) return;
-    if (faceLandmarkerRef.current) {
-      setFaceLandmarkerStatus('ready');
-      return;
-    }
-
-    let cancelled = false;
-    setFaceLandmarkerStatus('loading');
-
-    createFaceLandmarker()
-      .then((handle) => {
-        if (cancelled) {
-          handle?.close();
-          return;
-        }
-        if (handle) {
-          faceLandmarkerRef.current = handle;
-          setFaceLandmarker(handle);
-          setFaceLandmarkerStatus('ready');
-        } else {
-          setFaceLandmarkerStatus('unavailable');
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setFaceLandmarkerStatus('unavailable');
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [needFaceLandmarker]);
+  const {
+    segmenter,
+    segmenterStatus,
+    faceLandmarker,
+    faceLandmarkerStatus,
+  } = useMediaPipeHandles(needSegmenter, needFaceLandmarker);
 
   const handleUpdateSettings = useCallback((partial: Partial<BoothSettings>) => {
     setSettings((prev) => ({ ...prev, ...partial }));
@@ -454,12 +358,40 @@ function SoloBoothInner() {
     [settings.layout, shots.length]
   );
 
-  const handleEditorPatch = useCallback((patch: EditorPatch) => {
-    setEditor((prev) => applyEditorPatch(prev, patch));
-    if (patch.type === 'set-layout') {
-      setSettings((prev) => ({ ...prev, layout: patch.layout }));
-    }
-  }, []);
+  const handleEditorPatch = useCallback(
+    (patch: EditorPatch) => {
+      setEditor((prev) => applyEditorPatch(prev, patch));
+      const nextLayout =
+        patch.type === 'set-layout'
+          ? patch.layout
+          : patch.type === 'replace-state'
+            ? patch.state.layout
+            : null;
+      if (nextLayout) {
+        setSettings((prev) =>
+          prev.layout === nextLayout ? prev : { ...prev, layout: nextLayout }
+        );
+        // Fill newly exposed slots from captured shots when expanding layout in editor.
+        if (shots.length > 0) {
+          const required = Math.min(getRequiredShotCount(nextLayout), shots.length);
+          setSelectedIndices((prev) => {
+            if (prev.length >= required) return prev;
+            const picked = new Set(prev);
+            const next = [...prev];
+            for (const shot of shots) {
+              if (!picked.has(shot.index)) {
+                picked.add(shot.index);
+                next.push(shot.index);
+                if (next.length >= required) break;
+              }
+            }
+            return next;
+          });
+        }
+      }
+    },
+    [shots]
+  );
 
   const handleRetake = useCallback(() => {
     setShots([]);
@@ -634,7 +566,12 @@ function SoloBoothInner() {
       onPatch={handleEditorPatch}
       onRetake={handleRetake}
       onBackToSelect={
-        shots.length > requiredCount ? () => setPhase('selecting') : undefined
+        shots.length > requiredCount
+          ? () => {
+              setSelectedIndices((prev) => prev.slice(0, requiredCount));
+              setPhase('selecting');
+            }
+          : undefined
       }
     />
   );

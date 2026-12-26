@@ -2,6 +2,11 @@ import { customAlphabet, nanoid } from 'nanoid';
 import { DUO_POSE_PROMPTS } from '@/lib/presets';
 import { buildAutoDateline, buildAutoStripTitle } from '@/lib/profile';
 import {
+  CUSTOM_STICKER_SRC_RE,
+  MAX_CUSTOM_STICKERS,
+  MAX_CUSTOM_STICKER_SRC_LEN,
+  MAX_DOODLES,
+  MAX_STICKERS,
   applyEditorPatch,
   createDefaultBoothSettings,
   createDefaultEditorState,
@@ -89,10 +94,6 @@ const VALID_POSE_GUIDES = new Set<PoseGuideId>([
   'cheers',
   'back-to-back',
 ]);
-
-const CUSTOM_STICKER_SRC_RE = /^data:image\/(?:png|webp|jpeg);base64,/i;
-const MAX_CUSTOM_STICKER_SRC_LEN = 160_000;
-const MAX_CUSTOM_STICKERS = 20;
 
 export const DEFAULT_MAX_ROOMS = 500;
 
@@ -376,13 +377,13 @@ export function isValidEditorPatch(patch: unknown): patch is EditorPatch {
           (typeof st.customFrameColor === 'string' && st.customFrameColor.length <= 32)) &&
         typeof st.grain === 'boolean' &&
         Array.isArray(st.stickers) &&
-        st.stickers.length <= 100 &&
+        st.stickers.length <= MAX_STICKERS &&
         st.stickers.every(isValidSticker) &&
         st.stickers.filter(
           (s) => (s as Record<string, unknown>).customSrc !== undefined
         ).length <= MAX_CUSTOM_STICKERS &&
         Array.isArray(st.doodles) &&
-        st.doodles.length <= 200 &&
+        st.doodles.length <= MAX_DOODLES &&
         st.doodles.every(isValidDoodleStroke) &&
         typeof st.title === 'string' &&
         st.title.length <= 200 &&
@@ -583,7 +584,7 @@ export class RoomManager {
   updateParticipantProfile(
     code: string,
     participantId: string,
-    profile: { name?: unknown; city?: unknown }
+    profile: { name?: unknown; city?: unknown; mirrored?: unknown }
   ): RoomState | null {
     const entry = this.getInternal(code);
     if (!entry) return null;
@@ -605,6 +606,9 @@ export class RoomManager {
         } else {
           delete participant.city;
         }
+      }
+      if (typeof profile.mirrored === 'boolean') {
+        participant.mirrored = profile.mirrored;
       }
     }
 
@@ -834,8 +838,6 @@ export class RoomManager {
       slot.right.liveFrames && slot.right.liveFrames.length > 0
         ? slot.right.liveFrames
         : undefined;
-    const pairedLiveFrames = leftLiveFrames ?? rightLiveFrames;
-
     const prompt = entry.session.prompts[input.shotIndex];
 
     const shot: CapturedShot = {
@@ -844,7 +846,6 @@ export class RoomManager {
       dataUrl: slot.left.dataUrl,
       leftDataUrl: slot.left.dataUrl,
       rightDataUrl: slot.right.dataUrl,
-      ...(pairedLiveFrames ? { liveFrames: pairedLiveFrames } : {}),
       ...(leftLiveFrames ? { leftLiveFrames } : {}),
       ...(rightLiveFrames ? { rightLiveFrames } : {}),
       ...(prompt ? { prompt } : {}),
@@ -989,17 +990,22 @@ export class RoomManager {
     const entry = this.getInternal(code);
     if (!entry) return null;
 
-    if (patch.type === 'sticker-add' && patch.sticker.customSrc !== undefined) {
+    if (patch.type === 'sticker-add') {
       const existing = entry.state.editor.stickers.find(
         (s) => s.id === patch.sticker.id
       );
-      const addsNewCustom = !existing || existing.customSrc === undefined;
-      if (addsNewCustom) {
-        const customCount = entry.state.editor.stickers.filter(
-          (s) => s.customSrc !== undefined
-        ).length;
-        if (customCount >= MAX_CUSTOM_STICKERS) {
-          return null;
+      if (!existing && entry.state.editor.stickers.length >= MAX_STICKERS) {
+        return null;
+      }
+      if (patch.sticker.customSrc !== undefined) {
+        const addsNewCustom = !existing || existing.customSrc === undefined;
+        if (addsNewCustom) {
+          const customCount = entry.state.editor.stickers.filter(
+            (s) => s.customSrc !== undefined
+          ).length;
+          if (customCount >= MAX_CUSTOM_STICKERS) {
+            return null;
+          }
         }
       }
     } else if (
@@ -1017,7 +1023,20 @@ export class RoomManager {
           return null;
         }
       }
+    } else if (patch.type === 'doodle-add') {
+      const existing = entry.state.editor.doodles.some(
+        (d) => d.id === patch.stroke.id
+      );
+      if (!existing && entry.state.editor.doodles.length >= MAX_DOODLES) {
+        return null;
+      }
     } else if (patch.type === 'replace-state') {
+      if (
+        patch.state.stickers.length > MAX_STICKERS ||
+        patch.state.doodles.length > MAX_DOODLES
+      ) {
+        return null;
+      }
       const customCount = patch.state.stickers.filter(
         (s) => s.customSrc !== undefined
       ).length;
@@ -1027,13 +1046,28 @@ export class RoomManager {
     }
 
     entry.state.editor = applyEditorPatch(entry.state.editor, patch);
-    if (patch.type === 'set-layout') {
-      entry.state.settings = { ...entry.state.settings, layout: patch.layout };
-    } else if (patch.type === 'replace-state') {
-      entry.state.settings = {
-        ...entry.state.settings,
-        layout: entry.state.editor.layout,
-      };
+    if (patch.type === 'set-layout' || patch.type === 'replace-state') {
+      const nextLayout = entry.state.editor.layout;
+      entry.state.settings = { ...entry.state.settings, layout: nextLayout };
+      // Fill newly exposed slots from available captured shots when expanding layouts in editing.
+      if (entry.state.phase === 'editing' && entry.state.shots.length > 0) {
+        const required = Math.min(
+          getRequiredShotCount(nextLayout),
+          entry.state.shots.length
+        );
+        if (entry.state.selectedIndices.length < required) {
+          const picked = new Set(entry.state.selectedIndices);
+          const next = [...entry.state.selectedIndices];
+          for (const shot of entry.state.shots) {
+            if (!picked.has(shot.index)) {
+              picked.add(shot.index);
+              next.push(shot.index);
+              if (next.length >= required) break;
+            }
+          }
+          entry.state.selectedIndices = next;
+        }
+      }
     }
     entry.state.updatedAt = this.now();
     return entry.state;

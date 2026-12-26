@@ -26,33 +26,23 @@ import {
   UploadSimple,
   X,
 } from '@phosphor-icons/react';
+import { PoseGuideOverlay } from '@/components/booth/PoseGuideOverlay';
 import {
   BezelCard,
   Eyebrow,
   IslandButton,
   Reveal,
 } from '@/components/ui/StudioPrimitives';
-import {
-  captureFrameDataUrl,
-  drawSourceCover,
-  PreShutterBuffer,
-} from '@/lib/camera';
-import {
-  drawFaceProp,
-  getPoseGuideById,
-  getPoseGuideMarkup,
-  type FaceLandmarkerHandle,
-} from '@/lib/faceProps';
+import { useLiveCanvasPreview } from '@/hooks/useBoothVision';
+import { captureFrameDataUrl, PreShutterBuffer } from '@/lib/camera';
+import type { FaceLandmarkerHandle } from '@/lib/faceProps';
 import {
   getBoothStyleById,
   getFilterById,
   getSplitSceneById,
   pickPosePrompts,
 } from '@/lib/presets';
-import {
-  renderSegmentedScene,
-  type SelfieSegmenterHandle,
-} from '@/lib/segmentation';
+import type { SelfieSegmenterHandle } from '@/lib/segmentation';
 import {
   playCountdownTick,
   playPhotoDrop,
@@ -515,14 +505,6 @@ function CameraCaptureStage({
     () => getSplitSceneById(settings.splitScene),
     [settings.splitScene]
   );
-  const poseGuideDef = useMemo(
-    () => getPoseGuideById(settings.poseGuide),
-    [settings.poseGuide]
-  );
-  const poseGuideMarkup = useMemo(
-    () => getPoseGuideMarkup(settings.poseGuide),
-    [settings.poseGuide]
-  );
 
   const mySeat: 0 | 1 = mode === 'duo' ? (me?.seat ?? 0) : 0;
   const useSegmentedCanvas =
@@ -567,65 +549,21 @@ function CameraCaptureStage({
   }, [remoteStream, mySeat]);
 
   // Unified live canvas composition for AI virtual scene and/or AR face props
-  useEffect(() => {
-    if (!useLiveCanvas) return;
-    let rafId = 0;
-    const render = () => {
-      const video = localVideoRef.current;
-      const canvas = liveCanvasRef.current;
-      if (video && canvas && video.readyState >= 2) {
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          const targetW = mode === 'duo' ? 600 : 960;
-          const targetH = mode === 'duo' ? 800 : 720;
-          if (canvas.width !== targetW || canvas.height !== targetH) {
-            canvas.width = targetW;
-            canvas.height = targetH;
-          }
-          const ts = performance.now();
-          if (useSegmentedCanvas && segmenter) {
-            renderSegmentedScene(ctx, video, segmenter, {
-              width: targetW,
-              height: targetH,
-              mirror,
-              sceneId: settings.splitScene,
-              side: mode === 'solo' ? 'full' : mySeat === 0 ? 'left' : 'right',
-              timestampMs: ts,
-            });
-          } else {
-            drawSourceCover(ctx, video, targetW, targetH, mirror);
-          }
-
-          if (useFacePropCanvas && faceLandmarker) {
-            const faces = faceLandmarker.detectForVideo(video, ts);
-            if (faces && faces.length > 0) {
-              drawFaceProp(ctx, faceProp, faces, {
-                width: targetW,
-                height: targetH,
-                srcWidth: video.videoWidth,
-                srcHeight: video.videoHeight,
-                mirror,
-              });
-            }
-          }
-        }
-      }
-      rafId = requestAnimationFrame(render);
-    };
-    rafId = requestAnimationFrame(render);
-    return () => cancelAnimationFrame(rafId);
-  }, [
-    useLiveCanvas,
-    useSegmentedCanvas,
-    useFacePropCanvas,
-    segmenter,
+  useLiveCanvasPreview({
+    enabled: useLiveCanvas,
+    videoRef: localVideoRef,
+    canvasRef: liveCanvasRef,
+    targetWidth: mode === 'duo' ? 600 : 960,
+    targetHeight: mode === 'duo' ? 800 : 720,
+    mirror,
+    showSegmented: useSegmentedCanvas,
+    segmenter: segmenter ?? null,
+    splitScene: settings.splitScene,
+    side: mode === 'solo' ? 'full' : mySeat === 0 ? 'left' : 'right',
+    showFaceProp: useFacePropCanvas,
     faceLandmarker,
     faceProp,
-    mirror,
-    settings.splitScene,
-    mode,
-    mySeat,
-  ]);
+  });
 
   // Play gentle reaction chime when new reactions arrive in Duo mode
   useEffect(() => {
@@ -932,7 +870,10 @@ function CameraCaptureStage({
           autoPlay
           playsInline
           className="h-full w-full object-cover"
-          style={{ filter: activeFilter.cssFilter }}
+          style={{
+            transform: partner?.mirrored === false ? undefined : 'scaleX(-1)',
+            filter: activeFilter.cssFilter,
+          }}
         />
       ) : (
         <div className="flex h-full w-full items-center justify-center font-mono text-xs text-ivory/55">
@@ -1073,48 +1014,11 @@ function CameraCaptureStage({
             )}
 
             {/* Non-Captured Champagne-Brass SVG Pose Guide Overlay */}
-            {poseGuideMarkup && !developing && (
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0"
-              >
-                <svg
-                  viewBox={poseGuideMarkup.viewBox}
-                  preserveAspectRatio="xMidYMid meet"
-                  className="h-full w-full"
-                >
-                  {poseGuideMarkup.paths.map((p, idx) => (
-                    <path
-                      key={idx}
-                      d={p.d}
-                      fill="none"
-                      stroke="rgba(198, 155, 82, 0.72)"
-                      strokeWidth={p.strokeWidth ?? 1.2}
-                      strokeOpacity={p.opacity ?? 0.85}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeDasharray={p.dashed ? '3 2.2' : undefined}
-                    />
-                  ))}
-                  {poseGuideMarkup.circles.map((c, idx) => (
-                    <circle
-                      key={idx}
-                      cx={c.cx}
-                      cy={c.cy}
-                      r={c.r}
-                      fill={c.filled ? 'rgba(198, 155, 82, 0.72)' : 'none'}
-                      stroke={c.filled ? 'none' : 'rgba(198, 155, 82, 0.72)'}
-                      strokeWidth={1.1}
-                      strokeDasharray={c.dashed ? '2.5 2' : undefined}
-                      opacity={c.opacity ?? 0.85}
-                    />
-                  ))}
-                </svg>
-
-                <div className="absolute top-4 right-4 max-w-[48%] truncate rounded-full bg-darkroom/85 px-3 py-1 font-mono text-[10px] tracking-[0.12em] text-brass uppercase ring-1 ring-brass/35">
-                  {poseGuideDef.name}
-                </div>
-              </div>
+            {!developing && (
+              <PoseGuideOverlay
+                guideId={settings.poseGuide}
+                badgeClassName="top-4 right-4 max-w-[48%]"
+              />
             )}
 
             {/* Fine champagne-brass viewfinder corner reticles */}

@@ -151,6 +151,7 @@ export interface Participant {
   id: string;
   name: string;
   city?: string;
+  mirrored?: boolean;
   seat: 0 | 1;
   ready: boolean;
   connected: boolean;
@@ -288,8 +289,11 @@ export function createDefaultBoothSettings(
   };
 }
 
-const CUSTOM_STICKER_SRC_RE = /^data:image\/(?:png|webp|jpeg);base64,/i;
-const MAX_CUSTOM_STICKER_SRC_LEN = 160_000;
+export const CUSTOM_STICKER_SRC_RE = /^data:image\/(?:png|webp|jpeg);base64,/i;
+export const MAX_CUSTOM_STICKER_SRC_LEN = 160_000;
+export const MAX_CUSTOM_STICKERS = 20;
+export const MAX_STICKERS = 100;
+export const MAX_DOODLES = 200;
 
 function sanitizeSticker(sticker: StickerInstance): StickerInstance {
   const out: StickerInstance = {

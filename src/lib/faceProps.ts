@@ -1,3 +1,5 @@
+import { computeCoverCrop, drawRoundedRectPath } from '@/lib/camera';
+import { drawFourPointStar } from '@/lib/presets';
 import type { FacePropId, PoseGuideId } from '@/types/booth';
 
 // shortcut: loads MediaPipe WASM runtime and face_landmarker float16 model from public CDNs;
@@ -164,28 +166,9 @@ interface CoverCropMetrics {
 
 function computeCoverCropMetrics(opts: DrawFacePropOptions): CoverCropMetrics | null {
   const { width, height, srcWidth, srcHeight, mirror } = opts;
-  if (width <= 0 || height <= 0 || srcWidth <= 0 || srcHeight <= 0) {
-    return null;
-  }
-
-  // Exact same center-crop cover transform used in src/lib/camera.ts drawSourceCover
-  const srcAspect = srcWidth / srcHeight;
-  const dstAspect = width / height;
-
-  let sx = 0;
-  let sy = 0;
-  let sw = srcWidth;
-  let sh = srcHeight;
-
-  if (srcAspect > dstAspect) {
-    sw = srcHeight * dstAspect;
-    sx = (srcWidth - sw) / 2;
-  } else if (srcAspect < dstAspect) {
-    sh = srcWidth / dstAspect;
-    sy = (srcHeight - sh) / 2;
-  }
-
-  return { sx, sy, sw, sh, srcWidth, srcHeight, width, height, mirror };
+  const crop = computeCoverCrop(srcWidth, srcHeight, width, height);
+  if (!crop) return null;
+  return { ...crop, srcWidth, srcHeight, width, height, mirror };
 }
 
 /**
@@ -307,28 +290,6 @@ function extractFaceAnchorFrame(
 }
 
 // ─── VECTOR PROP PAINTERS ─────────────────────────────────────────────────────
-
-function traceRoundedRect(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number
-): void {
-  const radius = Math.min(r, w * 0.5, h * 0.5);
-  ctx.beginPath();
-  ctx.moveTo(x + radius, y);
-  ctx.lineTo(x + w - radius, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
-  ctx.lineTo(x + w, y + h - radius);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
-  ctx.lineTo(x + radius, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
-  ctx.lineTo(x, y + radius);
-  ctx.quadraticCurveTo(x, y, x + radius, y);
-  ctx.closePath();
-}
 
 function traceHeartPath(
   ctx: CanvasRenderingContext2D,
@@ -795,7 +756,7 @@ function drawSatinBow(
   knotGrad.addColorStop(0.5, '#EE8FAA');
   knotGrad.addColorStop(1, '#C45B7B');
 
-  traceRoundedRect(ctx, -knotW * 0.5, -knotH * 0.5, knotW, knotH, knotW * 0.42);
+  drawRoundedRectPath(ctx, -knotW * 0.5, -knotH * 0.5, knotW, knotH, knotW * 0.42);
   ctx.fillStyle = knotGrad;
   ctx.fill();
   ctx.lineWidth = Math.max(1.2, d * 0.017);
@@ -989,28 +950,6 @@ function drawRosyFreckles(
   ctx.restore();
 }
 
-function drawFourPointStar(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  outerR: number,
-  innerR: number,
-  fill: string
-): void {
-  ctx.beginPath();
-  for (let i = 0; i < 8; i++) {
-    const r = i % 2 === 0 ? outerR : innerR;
-    const theta = (i * Math.PI) / 4;
-    const px = x + Math.cos(theta) * r;
-    const py = y + Math.sin(theta) * r;
-    if (i === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
-  }
-  ctx.closePath();
-  ctx.fillStyle = fill;
-  ctx.fill();
-}
-
 function drawSparkleHalo(
   ctx: CanvasRenderingContext2D,
   f: FaceAnchorFrame
@@ -1065,7 +1004,9 @@ function drawSparkleHalo(
   ctx.shadowColor = 'rgba(255, 232, 166, 0.85)';
   ctx.shadowBlur = Math.max(4, d * 0.06);
   for (const s of stars) {
-    drawFourPointStar(ctx, s.x, s.y, s.r, s.r * 0.24, s.fill);
+    drawFourPointStar(ctx, s.x, s.y, s.r, s.r * 0.24);
+    ctx.fillStyle = s.fill;
+    ctx.fill();
   }
   ctx.restore();
 

@@ -120,7 +120,8 @@ describe('attachSocketHandlers', () => {
         },
       }
     );
-    expect(badReplace).toEqual({ ok: false, error: 'INVALID_PATCH' });
+    expect(badReplace).toMatchObject({ ok: false, error: 'INVALID_PATCH' });
+    expect((badReplace as { editor?: unknown }).editor).toBeDefined();
 
     // Non-finite numbers in sticker-update are rejected
     const badUpdate = await emitAck<{ ok: boolean; error?: string }>(
@@ -135,7 +136,7 @@ describe('attachSocketHandlers', () => {
         },
       }
     );
-    expect(badUpdate).toEqual({ ok: false, error: 'INVALID_PATCH' });
+    expect(badUpdate).toMatchObject({ ok: false, error: 'INVALID_PATCH' });
 
     // Server stays healthy and still processes valid patches
     const valid = await emitAck<{ ok: boolean }>(host, 'editor:patch', {
@@ -317,13 +318,14 @@ describe('attachSocketHandlers', () => {
     const profAck = await emitAck<{ ok: boolean; room: RoomState }>(
       host,
       'room:update-profile',
-      { code, name: 'Mina Kim', city: 'Busan' }
+      { code, name: 'Mina Kim', city: 'Busan', mirrored: false }
     );
     expect(profAck.ok).toBe(true);
     const broadcasted = await partnerUpdate;
     expect(broadcasted.participants[0]).toMatchObject({
       name: 'Mina Kim',
       city: 'Busan',
+      mirrored: false,
     });
 
     // editor:cursor includes participant city
@@ -389,7 +391,7 @@ describe('attachSocketHandlers', () => {
         },
       }
     );
-    expect(svgReject).toEqual({ ok: false, error: 'INVALID_PATCH' });
+    expect(svgReject).toMatchObject({ ok: false, error: 'INVALID_PATCH' });
 
     // Oversized (>160 KB) customSrc sticker rejected
     const bigReject = await emitAck<{ ok: boolean; error?: string }>(
@@ -411,7 +413,7 @@ describe('attachSocketHandlers', () => {
         },
       }
     );
-    expect(bigReject).toEqual({ ok: false, error: 'INVALID_PATCH' });
+    expect(bigReject).toMatchObject({ ok: false, error: 'INVALID_PATCH' });
 
     // Out-of-range selection:toggle returns NOT_FOUND (not CUSTOM_STICKER_LIMIT)
     const missingShotToggle = await emitAck<{ ok: boolean; error?: string }>(
@@ -440,25 +442,28 @@ describe('attachSocketHandlers', () => {
       });
       expect(ok.ok).toBe(true);
     }
-    const overLimit = await emitAck<{ ok: boolean; error?: string }>(
-      host,
-      'editor:patch',
-      {
-        code,
-        patch: {
-          type: 'sticker-add',
-          sticker: {
-            id: 'cust-21',
-            stickerId: 'custom',
-            x: 0.5,
-            y: 0.5,
-            scale: 1,
-            rotation: 0,
-            customSrc: validCustom,
-          },
+    const overLimit = await emitAck<{
+      ok: boolean;
+      error?: string;
+      editor?: RoomState['editor'];
+    }>(host, 'editor:patch', {
+      code,
+      patch: {
+        type: 'sticker-add',
+        sticker: {
+          id: 'cust-21',
+          stickerId: 'custom',
+          x: 0.5,
+          y: 0.5,
+          scale: 1,
+          rotation: 0,
+          customSrc: validCustom,
         },
-      }
-    );
-    expect(overLimit).toEqual({ ok: false, error: 'CUSTOM_STICKER_LIMIT' });
+      },
+    });
+    expect(overLimit.ok).toBe(false);
+    expect(overLimit.error).toBe('CUSTOM_STICKER_LIMIT');
+    // Rejection returns authoritative server editor so optimistic client rolls back cleanly
+    expect(overLimit.editor?.stickers).toHaveLength(20);
   });
 });

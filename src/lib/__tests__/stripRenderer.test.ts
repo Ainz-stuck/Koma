@@ -417,4 +417,40 @@ describe('Editorial press renderStripToCanvas', () => {
     expect(joined).toContain('9 772026 042108');
     expect(fillTextCalls).not.toContain('KOMA STUDIO');
   });
+
+  it('uses default editorial headlines when title is default KOMA STUDIO and adapts ink color for dark/light customFrameColor', async () => {
+    const newsMock = createMockCanvas();
+    const fillStylesOnText: string[] = [];
+    newsMock.ctx.fillText = vi.fn((text: string) => {
+      newsMock.fillTextCalls.push(text);
+      fillStylesOnText.push(String(newsMock.ctx.fillStyle));
+    });
+
+    await renderStripToCanvas(
+      newsMock.canvas,
+      createDefaultEditorState({
+        layout: 'newspaper-front',
+        frameTheme: 'ivory-classic',
+        customFrameColor: '#141210',
+      }),
+      [makeShot(0), makeShot(1), makeShot(2)]
+    );
+
+    expect(newsMock.fillTextCalls.join(' ')).toContain(
+      'CAUGHT IN THE SAME FRAME'
+    );
+    expect(newsMock.fillTextCalls).not.toContain('KOMA STUDIO');
+    // Dark custom tint must switch ink to light (#FAF6F0) rather than keeping #181512
+    expect(fillStylesOnText).toContain('#FAF6F0');
+    expect(fillStylesOnText).not.toContain('#181512');
+
+    const magMock = createMockCanvas();
+    await renderStripToCanvas(
+      magMock.canvas,
+      createDefaultEditorState({ layout: 'magazine-cover' }),
+      [makeShot(0)]
+    );
+    expect(magMock.fillTextCalls.join(' ')).toContain('THE DUO ISSUE');
+    expect(magMock.fillTextCalls).not.toContain('KOMA STUDIO');
+  });
 });

@@ -1,4 +1,5 @@
 import { GIFEncoder, applyPalette, quantize } from 'gifenc';
+import { computeCoverCrop } from '@/lib/camera';
 import {
   drawFrameBackground,
   getFilterById,
@@ -343,25 +344,10 @@ function drawImageCoverRect(
 ): void {
   const srcW = img.naturalWidth || img.width;
   const srcH = img.naturalHeight || img.height;
-  if (srcW <= 0 || srcH <= 0 || dw <= 0 || dh <= 0) return;
+  const crop = computeCoverCrop(srcW, srcH, dw, dh);
+  if (!crop) return;
 
-  const srcAspect = srcW / srcH;
-  const dstAspect = dw / dh;
-
-  let sx = 0;
-  let sy = 0;
-  let sw = srcW;
-  let sh = srcH;
-
-  if (srcAspect > dstAspect) {
-    sw = srcH * dstAspect;
-    sx = (srcW - sw) / 2;
-  } else if (srcAspect < dstAspect) {
-    sh = srcW / dstAspect;
-    sy = (srcH - sh) / 2;
-  }
-
-  ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+  ctx.drawImage(img, crop.sx, crop.sy, crop.sw, crop.sh, dx, dy, dw, dh);
 }
 
 function resolveCaptionFontFamily(captionFont: CaptionFontId): string {
@@ -643,10 +629,13 @@ function drawNewspaperPressChrome(
   // Thin+thick double rule below masthead
   drawDoubleRule(ctx, leftX, rightX, 294, ink, false);
 
-  // Bold front-page headline
+  // Bold front-page headline (ignore unmodified default title so press copy shows by default)
+  const customTitle = editor.title.trim();
+  const titleFallback =
+    customTitle && customTitle !== 'KOMA STUDIO' ? customTitle : '';
   const headline = (
     editor.pressHeadline?.trim() ||
-    editor.title.trim() ||
+    titleFallback ||
     'CAUGHT IN THE SAME FRAME'
   ).toUpperCase();
   ctx.fillStyle = ink;
@@ -795,9 +784,12 @@ function drawMagazineCoverChrome(
   const barcodeY = spec.height - marginX - barcodeH; // 1916
   const coverTextMaxW = barcodeX - marginX - 64; // 1084
 
+  const customTitle = editor.title.trim();
+  const titleFallback =
+    customTitle && customTitle !== 'KOMA STUDIO' ? customTitle : '';
   const headline = (
     editor.pressHeadline?.trim() ||
-    editor.title.trim() ||
+    titleFallback ||
     'THE DUO ISSUE'
   ).toUpperCase();
   const subline = (
@@ -970,13 +962,19 @@ export async function renderStripToCanvas(
   ctx.save();
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
 
-  // 1. Frame theme background (use warm newsprint base for newspaper-front when ivory-classic default)
-  const effectiveTheme =
+  // 1. Frame theme background (warm newsprint for newspaper default, contrasting ink for custom frame tints)
+  const baseTheme =
     editor.layout === 'newspaper-front' &&
     editor.frameTheme === 'ivory-classic' &&
     !editor.customFrameColor
       ? { ...theme, bg: '#F3EFE6', borderColor: '#D6CFC1' }
       : theme;
+
+  const effectiveTheme = editor.customFrameColor
+    ? isDarkHex(editor.customFrameColor)
+      ? { ...baseTheme, textColor: '#FAF6F0', mutedTextColor: '#B8AEA2' }
+      : { ...baseTheme, textColor: '#181512', mutedTextColor: '#756A60' }
+    : baseTheme;
 
   drawFrameBackground(
     ctx,
@@ -1155,19 +1153,19 @@ export async function renderStripToCanvas(
 
     const maxCaptionWidth = spec.width - spec.padding * 2;
     if (titleText && dateText) {
-      ctx.fillStyle = theme.textColor;
+      ctx.fillStyle = effectiveTheme.textColor;
       ctx.font = `600 ${titleSize}px ${fontFamily}`;
       ctx.fillText(titleText, centerX, footerTop + spec.footerHeight * 0.42, maxCaptionWidth);
 
-      ctx.fillStyle = theme.mutedTextColor;
+      ctx.fillStyle = effectiveTheme.mutedTextColor;
       ctx.font = `500 ${dateSize}px ${resolveCaptionFontFamily('mono')}`;
       ctx.fillText(dateText, centerX, footerTop + spec.footerHeight * 0.72, maxCaptionWidth);
     } else if (titleText) {
-      ctx.fillStyle = theme.textColor;
+      ctx.fillStyle = effectiveTheme.textColor;
       ctx.font = `600 ${titleSize}px ${fontFamily}`;
       ctx.fillText(titleText, centerX, footerTop + spec.footerHeight * 0.52, maxCaptionWidth);
     } else if (dateText) {
-      ctx.fillStyle = theme.mutedTextColor;
+      ctx.fillStyle = effectiveTheme.mutedTextColor;
       ctx.font = `500 ${dateSize}px ${resolveCaptionFontFamily('mono')}`;
       ctx.fillText(dateText, centerX, footerTop + spec.footerHeight * 0.52, maxCaptionWidth);
     }

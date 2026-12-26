@@ -202,10 +202,11 @@ describe('RoomManager', () => {
       dataUrl: 'data:image/jpeg;base64,LEFT1',
       leftDataUrl: 'data:image/jpeg;base64,LEFT1',
       rightDataUrl: 'data:image/jpeg;base64,RIGHT1',
-      liveFrames: ['data:image/jpeg;base64,LLIVE1'],
       leftLiveFrames: ['data:image/jpeg;base64,LLIVE1'],
       rightLiveFrames: ['data:image/jpeg;base64,RLIVE1'],
     });
+    // Duo shots avoid duplicating leftLiveFrames into shot.liveFrames over the wire
+    expect(paired1?.shot?.liveFrames).toBeUndefined();
     expect(paired1?.allShotsComplete).toBe(false);
 
     // Duplicate submit on shot 1 is ignored
@@ -235,9 +236,7 @@ describe('RoomManager', () => {
     expect(shot0Res?.shot?.rightLiveFrames).toEqual([
       'data:image/jpeg;base64,RLIVE0',
     ]);
-    expect(shot0Res?.shot?.liveFrames).toEqual([
-      'data:image/jpeg;base64,RLIVE0',
-    ]);
+    expect(shot0Res?.shot?.liveFrames).toBeUndefined();
 
     // Complete remaining shots 2, 3, 4, 5
     for (const idx of [2, 3, 4, 5]) {
@@ -696,5 +695,93 @@ describe('RoomManager', () => {
         },
       })
     ).toBe(false);
+
+    // Enforces total sticker cap (100) and doodle cap (200) on incremental adds
+    const capRoom = rm.createRoom('cap-host', 'Cap');
+    for (let i = 0; i < 100; i++) {
+      expect(
+        rm.applyPatch(capRoom.code, {
+          type: 'sticker-add',
+          sticker: {
+            id: `s-${i}`,
+            stickerId: 'heart',
+            x: 0.5,
+            y: 0.5,
+            scale: 1,
+            rotation: 0,
+          },
+        })
+      ).not.toBeNull();
+    }
+    expect(
+      rm.applyPatch(capRoom.code, {
+        type: 'sticker-add',
+        sticker: {
+          id: 's-100',
+          stickerId: 'heart',
+          x: 0.5,
+          y: 0.5,
+          scale: 1,
+          rotation: 0,
+        },
+      })
+    ).toBeNull();
+
+    for (let i = 0; i < 200; i++) {
+      expect(
+        rm.applyPatch(capRoom.code, {
+          type: 'doodle-add',
+          stroke: {
+            id: `d-${i}`,
+            color: '#161311',
+            size: 6,
+            mode: 'ink',
+            points: [{ x: 0.2, y: 0.2 }],
+          },
+        })
+      ).not.toBeNull();
+    }
+    expect(
+      rm.applyPatch(capRoom.code, {
+        type: 'doodle-add',
+        stroke: {
+          id: 'd-200',
+          color: '#161311',
+          size: 6,
+          mode: 'ink',
+          points: [{ x: 0.2, y: 0.2 }],
+        },
+      })
+    ).toBeNull();
+
+    // Expanding from 1-shot magazine-cover to 4-shot strip-1x4 auto-fills remaining shots in editing
+    const expRoom = rm.createRoom('eh', 'E', {
+      layout: 'magazine-cover',
+      captureMode: '6-pick-4',
+    });
+    rm.joinRoom(expRoom.code, 'eg', 'G');
+    rm.setReady(expRoom.code, 'eh', true);
+    rm.setReady(expRoom.code, 'eg', true);
+    for (let i = 0; i < 6; i++) {
+      rm.submitFrame({
+        code: expRoom.code,
+        participantId: 'eh',
+        shotIndex: i,
+        dataUrl: `data:image/jpeg;base64,L${i}`,
+      });
+      rm.submitFrame({
+        code: expRoom.code,
+        participantId: 'eg',
+        shotIndex: i,
+        dataUrl: `data:image/jpeg;base64,R${i}`,
+      });
+    }
+    rm.toggleSelection(expRoom.code, 2);
+    rm.confirmSelection(expRoom.code);
+    const expanded = rm.applyPatch(expRoom.code, {
+      type: 'set-layout',
+      layout: 'strip-1x4',
+    });
+    expect(expanded?.selectedIndices).toEqual([2, 0, 1, 3]);
   });
 });

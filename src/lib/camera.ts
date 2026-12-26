@@ -117,23 +117,26 @@ export function getSourceDimensions(
   return { width: source.width, height: source.height };
 }
 
+export interface CoverCropRect {
+  sx: number;
+  sy: number;
+  sw: number;
+  sh: number;
+}
+
 /**
- * Draws a video or canvas into a target box with center-crop cover fit and optional mirror.
+ * Computes the centered source crop rectangle for cover-fitting srcW×srcH into dstW×dstH.
  */
-export function drawSourceCover(
-  ctx: CanvasRenderingContext2D,
-  source: HTMLVideoElement | HTMLCanvasElement,
-  targetWidth: number,
-  targetHeight: number,
-  mirror = false
-): boolean {
-  const { width: srcW, height: srcH } = getSourceDimensions(source);
-  if (srcW <= 0 || srcH <= 0 || targetWidth <= 0 || targetHeight <= 0) {
-    return false;
-  }
+export function computeCoverCrop(
+  srcW: number,
+  srcH: number,
+  dstW: number,
+  dstH: number
+): CoverCropRect | null {
+  if (srcW <= 0 || srcH <= 0 || dstW <= 0 || dstH <= 0) return null;
 
   const srcAspect = srcW / srcH;
-  const dstAspect = targetWidth / targetHeight;
+  const dstAspect = dstW / dstH;
 
   let sx = 0;
   let sy = 0;
@@ -148,12 +151,60 @@ export function drawSourceCover(
     sy = (srcH - sh) / 2;
   }
 
+  return { sx, sy, sw, sh };
+}
+
+/**
+ * Traces a rounded rectangle path on a 2D canvas context.
+ */
+export function drawRoundedRectPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+): void {
+  const rad = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rad);
+  ctx.arcTo(x + w, y + h, x, y + h, rad);
+  ctx.arcTo(x, y + h, x, y, rad);
+  ctx.arcTo(x, y, x + w, y, rad);
+  ctx.closePath();
+}
+
+/**
+ * Draws a video or canvas into a target box with center-crop cover fit and optional mirror.
+ */
+export function drawSourceCover(
+  ctx: CanvasRenderingContext2D,
+  source: HTMLVideoElement | HTMLCanvasElement,
+  targetWidth: number,
+  targetHeight: number,
+  mirror = false
+): boolean {
+  const { width: srcW, height: srcH } = getSourceDimensions(source);
+  const crop = computeCoverCrop(srcW, srcH, targetWidth, targetHeight);
+  if (!crop) return false;
+
   ctx.save();
   if (mirror) {
     ctx.translate(targetWidth, 0);
     ctx.scale(-1, 1);
   }
-  ctx.drawImage(source, sx, sy, sw, sh, 0, 0, targetWidth, targetHeight);
+  ctx.drawImage(
+    source,
+    crop.sx,
+    crop.sy,
+    crop.sw,
+    crop.sh,
+    0,
+    0,
+    targetWidth,
+    targetHeight
+  );
   ctx.restore();
   return true;
 }

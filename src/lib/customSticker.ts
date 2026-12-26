@@ -1,3 +1,5 @@
+import { computeCoverCrop, drawRoundedRectPath } from '@/lib/camera';
+
 export type CustomStickerShape = 'original' | 'circle' | 'polaroid';
 
 export const MAX_CUSTOM_STICKER_CHARS = 155_000;
@@ -49,28 +51,6 @@ function loadImageElement(src: string): Promise<HTMLImageElement> {
   });
 }
 
-function traceRoundedRect(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number
-): void {
-  const radius = Math.min(r, w * 0.5, h * 0.5);
-  ctx.beginPath();
-  ctx.moveTo(x + radius, y);
-  ctx.lineTo(x + w - radius, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
-  ctx.lineTo(x + w, y + h - radius);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
-  ctx.lineTo(x + radius, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
-  ctx.lineTo(x, y + radius);
-  ctx.quadraticCurveTo(x, y, x + radius, y);
-  ctx.closePath();
-}
-
 function drawImageCoverRect(
   ctx: CanvasRenderingContext2D,
   img: HTMLImageElement,
@@ -79,25 +59,9 @@ function drawImageCoverRect(
   dw: number,
   dh: number
 ): void {
-  const srcW = img.naturalWidth;
-  const srcH = img.naturalHeight;
-  const srcAspect = srcW / srcH;
-  const dstAspect = dw / dh;
-
-  let sx = 0;
-  let sy = 0;
-  let sw = srcW;
-  let sh = srcH;
-
-  if (srcAspect > dstAspect) {
-    sw = srcH * dstAspect;
-    sx = (srcW - sw) / 2;
-  } else if (srcAspect < dstAspect) {
-    sh = srcW / dstAspect;
-    sy = (srcH - sh) / 2;
-  }
-
-  ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+  const crop = computeCoverCrop(img.naturalWidth, img.naturalHeight, dw, dh);
+  if (!crop) return;
+  ctx.drawImage(img, crop.sx, crop.sy, crop.sw, crop.sh, dx, dy, dw, dh);
 }
 
 function renderStickerCanvas(
@@ -185,7 +149,7 @@ function renderStickerCanvas(
     paperGrad.addColorStop(1, '#F3ECE1');
 
     ctx.save();
-    traceRoundedRect(ctx, inset, inset, cardW, cardH, radius);
+    drawRoundedRectPath(ctx, inset, inset, cardW, cardH, radius);
     ctx.fillStyle = paperGrad;
     ctx.fill();
     ctx.lineWidth = Math.max(1, w * 0.007);
@@ -200,14 +164,14 @@ function renderStickerCanvas(
     const photoH = photoW; // square instant-film frame leaving classic bottom margin
 
     ctx.save();
-    traceRoundedRect(ctx, sidePad, topPad, photoW, photoH, Math.max(1.5, radius * 0.3));
+    drawRoundedRectPath(ctx, sidePad, topPad, photoW, photoH, Math.max(1.5, radius * 0.3));
     ctx.clip();
     drawImageCoverRect(ctx, img, sidePad, topPad, photoW, photoH);
     ctx.restore();
 
     // Delicate inner matte hairline
     ctx.save();
-    traceRoundedRect(ctx, sidePad, topPad, photoW, photoH, Math.max(1.5, radius * 0.3));
+    drawRoundedRectPath(ctx, sidePad, topPad, photoW, photoH, Math.max(1.5, radius * 0.3));
     ctx.lineWidth = Math.max(1, w * 0.005);
     ctx.strokeStyle = 'rgba(24, 21, 18, 0.14)';
     ctx.stroke();
@@ -245,10 +209,11 @@ function renderStickerCanvas(
   configureContext();
   drawImageCoverRect(ctx, img, 0, 0, outW, outH);
 
-  return {
-    canvas,
-    aspect: Number((outW / outH).toFixed(4)),
-  };
+  const aspect = Math.min(
+    MAX_ASPECT,
+    Math.max(MIN_ASPECT, Number((outW / outH).toFixed(4)))
+  );
+  return { canvas, aspect };
 }
 
 function encodeCanvasWithinBudget(canvas: HTMLCanvasElement): string | null {

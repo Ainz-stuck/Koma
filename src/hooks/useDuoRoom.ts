@@ -43,7 +43,11 @@ export interface UseDuoRoomReturn {
     name?: string,
     city?: string
   ) => Promise<RoomState | null>;
-  updateProfile: (profile: { name?: string; city?: string }) => void;
+  updateProfile: (profile: {
+    name?: string;
+    city?: string;
+    mirrored?: boolean;
+  }) => void;
   updateSettings: (settings: Partial<BoothSettings>) => void;
   swapSeats: () => void;
   setReady: (ready: boolean) => void;
@@ -184,6 +188,14 @@ export function useDuoRoom(): UseDuoRoomReturn {
   useEffect(() => {
     participantIdRef.current = participantId;
   }, [participantId]);
+
+  const applyCountdownPlan = useCallback((plan: CountdownPlan) => {
+    setCountdownPlan((prev) =>
+      prev && prev.startedAt === plan.startedAt && prev.totalShots === plan.totalShots
+        ? prev
+        : plan
+    );
+  }, []);
 
   // ─── CLOCK OFFSET SYNC (3 SAMPLES, LOWEST-RTT WINNER) ───────────────────────
 
@@ -424,7 +436,7 @@ export function useDuoRoom(): UseDuoRoomReturn {
               setParticipantId(ack.participantId);
               setRoom(ack.room);
               if (ack.countdown) {
-                setCountdownPlan(ack.countdown);
+                applyCountdownPlan(ack.countdown);
               }
               setError(null);
             }
@@ -442,7 +454,23 @@ export function useDuoRoom(): UseDuoRoomReturn {
     };
 
     const onCountdownStart = (plan: CountdownPlan) => {
-      setCountdownPlan(plan);
+      applyCountdownPlan(plan);
+    };
+
+    const onRoomSelection = (payload: {
+      code: string;
+      selectedIndices: number[];
+      phase: RoomPhase;
+    }) => {
+      setRoom((prev) =>
+        prev && prev.code === payload.code
+          ? {
+              ...prev,
+              selectedIndices: payload.selectedIndices,
+              phase: payload.phase,
+            }
+          : prev
+      );
     };
 
     const onShotReady = (payload: {
@@ -466,12 +494,23 @@ export function useDuoRoom(): UseDuoRoomReturn {
       patch: EditorPatch;
       senderId: string;
       editor?: EditorState;
+      selectedIndices?: number[];
     }) => {
       setRoom((prev) => {
         if (!prev || prev.code !== payload.code) return prev;
         const nextEditor =
           payload.editor ?? applyEditorPatch(prev.editor, payload.patch);
-        return { ...prev, editor: nextEditor };
+        return {
+          ...prev,
+          editor: nextEditor,
+          settings:
+            nextEditor.layout !== prev.settings.layout
+              ? { ...prev.settings, layout: nextEditor.layout }
+              : prev.settings,
+          ...(payload.selectedIndices
+            ? { selectedIndices: payload.selectedIndices }
+            : {}),
+        };
       });
     };
 
@@ -556,6 +595,7 @@ export function useDuoRoom(): UseDuoRoomReturn {
     socket.on('connect', onConnect);
     socket.on('disconnect', onDisconnect);
     socket.on('room:state', onRoomState);
+    socket.on('room:selection', onRoomSelection);
     socket.on('session:countdown-start', onCountdownStart);
     socket.on('capture:shot-ready', onShotReady);
     socket.on('editor:patched', onEditorPatched);
@@ -585,7 +625,7 @@ export function useDuoRoom(): UseDuoRoomReturn {
       socket.disconnect();
       socketRef.current = null;
     };
-  }, [closePeerConnection, ensurePeerConnection, syncClock]);
+  }, [applyCountdownPlan, closePeerConnection, ensurePeerConnection, syncClock]);
 
   // ─── ROOM & SESSION ACTIONS ─────────────────────────────────────────────────
 
@@ -629,7 +669,7 @@ export function useDuoRoom(): UseDuoRoomReturn {
               setParticipantId(ack.participantId);
               setRoom(ack.room);
               if (ack.countdown) {
-                setCountdownPlan(ack.countdown);
+                applyCountdownPlan(ack.countdown);
               }
               setError(null);
               void syncClock(socket);
@@ -642,7 +682,7 @@ export function useDuoRoom(): UseDuoRoomReturn {
         );
       });
     },
-    [syncClock]
+    [applyCountdownPlan, syncClock]
   );
 
   const joinRoom = useCallback(
@@ -687,7 +727,7 @@ export function useDuoRoom(): UseDuoRoomReturn {
               setParticipantId(ack.participantId);
               setRoom(ack.room);
               if (ack.countdown) {
-                setCountdownPlan(ack.countdown);
+                applyCountdownPlan(ack.countdown);
               }
               setError(null);
               void syncClock(socket);
@@ -708,11 +748,11 @@ export function useDuoRoom(): UseDuoRoomReturn {
         );
       });
     },
-    [syncClock]
+    [applyCountdownPlan, syncClock]
   );
 
   const updateProfile = useCallback(
-    (profile: { name?: string; city?: string }) => {
+    (profile: { name?: string; city?: string; mirrored?: boolean }) => {
       if (profile.name !== undefined) {
         activeNameRef.current = profile.name;
       }
@@ -726,6 +766,9 @@ export function useDuoRoom(): UseDuoRoomReturn {
         code,
         ...(profile.name !== undefined ? { name: profile.name } : {}),
         ...(profile.city !== undefined ? { city: profile.city } : {}),
+        ...(profile.mirrored !== undefined
+          ? { mirrored: profile.mirrored }
+          : {}),
       });
     },
     []
@@ -754,11 +797,11 @@ export function useDuoRoom(): UseDuoRoomReturn {
       { code, ready },
       (ack?: { ok?: boolean; room?: RoomState; countdown?: CountdownPlan }) => {
         if (ack?.countdown) {
-          setCountdownPlan(ack.countdown);
+          applyCountdownPlan(ack.countdown);
         }
       }
     );
-  }, []);
+  }, [applyCountdownPlan]);
 
   const setPhase = useCallback((phase: RoomPhase) => {
     const socket = socketRef.current;
@@ -811,12 +854,52 @@ export function useDuoRoom(): UseDuoRoomReturn {
     const code = activeCodeRef.current;
 
     // Optimistic local update for zero-latency sticker drag / doodle strokes
-    setRoom((prev) =>
-      prev ? { ...prev, editor: applyEditorPatch(prev.editor, patch) } : prev
-    );
+    setRoom((prev) => {
+      if (!prev) return prev;
+      const nextEditor = applyEditorPatch(prev.editor, patch);
+      return {
+        ...prev,
+        editor: nextEditor,
+        settings:
+          nextEditor.layout !== prev.settings.layout
+            ? { ...prev.settings, layout: nextEditor.layout }
+            : prev.settings,
+      };
+    });
 
     if (!socket || !code) return;
-    socket.emit('editor:patch', { code, patch });
+    socket.emit(
+      'editor:patch',
+      { code, patch },
+      (ack?: {
+        ok?: boolean;
+        editor?: EditorState;
+        selectedIndices?: number[];
+      }) => {
+        if (!ack) return;
+        // Reconcile rejected patches (e.g. concurrent sticker limit or rate limit) or auto-filled selections
+        if (!ack.ok && ack.editor) {
+          setRoom((prev) =>
+            prev && prev.code === code
+              ? {
+                  ...prev,
+                  editor: ack.editor!,
+                  settings:
+                    ack.editor!.layout !== prev.settings.layout
+                      ? { ...prev.settings, layout: ack.editor!.layout }
+                      : prev.settings,
+                }
+              : prev
+          );
+        } else if (ack.ok && ack.selectedIndices) {
+          setRoom((prev) =>
+            prev && prev.code === code
+              ? { ...prev, selectedIndices: ack.selectedIndices! }
+              : prev
+          );
+        }
+      }
+    );
   }, []);
 
   const sendCursor = useCallback(

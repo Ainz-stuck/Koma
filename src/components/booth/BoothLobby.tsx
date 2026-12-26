@@ -20,20 +20,19 @@ import {
   Users,
   X,
 } from '@phosphor-icons/react';
+import { PoseGuideOverlay } from '@/components/booth/PoseGuideOverlay';
 import {
   BezelCard,
   Eyebrow,
   IslandButton,
   Reveal,
 } from '@/components/ui/StudioPrimitives';
-import { drawSourceCover } from '@/lib/camera';
+import { useLiveCanvasPreview } from '@/hooks/useBoothVision';
 import {
   FACE_PROPS,
   POSE_GUIDES,
-  drawFaceProp,
   getFacePropById,
   getPoseGuideById,
-  getPoseGuideMarkup,
   type FaceLandmarkerHandle,
 } from '@/lib/faceProps';
 import {
@@ -43,10 +42,7 @@ import {
   getFilterById,
   getSplitSceneById,
 } from '@/lib/presets';
-import {
-  renderSegmentedScene,
-  type SelfieSegmenterHandle,
-} from '@/lib/segmentation';
+import type { SelfieSegmenterHandle } from '@/lib/segmentation';
 import type {
   BoothSettings,
   BoothStyleId,
@@ -165,10 +161,6 @@ export function BoothLobby({
     () => getPoseGuideById(settings.poseGuide),
     [settings.poseGuide]
   );
-  const poseGuideMarkup = useMemo(
-    () => getPoseGuideMarkup(settings.poseGuide),
-    [settings.poseGuide]
-  );
 
   const mySeat: 0 | 1 = mode === 'duo' ? (me?.seat ?? 0) : 0;
   const showSegmentedCanvas =
@@ -211,65 +203,21 @@ export function BoothLobby({
   }, [remoteStream, mySeat]);
 
   // Unified live canvas preview loop for AI background cutout and/or AR face props
-  useEffect(() => {
-    if (!showLiveCanvas) return;
-    let rafId = 0;
-    const render = () => {
-      const video = localVideoRef.current;
-      const canvas = liveCanvasRef.current;
-      if (video && canvas && video.readyState >= 2) {
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          const targetW = mode === 'duo' ? 480 : 720;
-          const targetH = mode === 'duo' ? 640 : 540;
-          if (canvas.width !== targetW || canvas.height !== targetH) {
-            canvas.width = targetW;
-            canvas.height = targetH;
-          }
-          const ts = performance.now();
-          if (showSegmentedCanvas && segmenter) {
-            renderSegmentedScene(ctx, video, segmenter, {
-              width: targetW,
-              height: targetH,
-              mirror,
-              sceneId: settings.splitScene,
-              side: mode === 'solo' ? 'full' : mySeat === 0 ? 'left' : 'right',
-              timestampMs: ts,
-            });
-          } else {
-            drawSourceCover(ctx, video, targetW, targetH, mirror);
-          }
-
-          if (showFacePropCanvas && faceLandmarker) {
-            const faces = faceLandmarker.detectForVideo(video, ts);
-            if (faces && faces.length > 0) {
-              drawFaceProp(ctx, faceProp, faces, {
-                width: targetW,
-                height: targetH,
-                srcWidth: video.videoWidth,
-                srcHeight: video.videoHeight,
-                mirror,
-              });
-            }
-          }
-        }
-      }
-      rafId = requestAnimationFrame(render);
-    };
-    rafId = requestAnimationFrame(render);
-    return () => cancelAnimationFrame(rafId);
-  }, [
-    showLiveCanvas,
-    showSegmentedCanvas,
-    showFacePropCanvas,
+  useLiveCanvasPreview({
+    enabled: showLiveCanvas,
+    videoRef: localVideoRef,
+    canvasRef: liveCanvasRef,
+    targetWidth: mode === 'duo' ? 480 : 720,
+    targetHeight: mode === 'duo' ? 640 : 540,
+    mirror,
+    showSegmented: showSegmentedCanvas,
     segmenter,
+    splitScene: settings.splitScene,
+    side: mode === 'solo' ? 'full' : mySeat === 0 ? 'left' : 'right',
+    showFaceProp: showFacePropCanvas,
     faceLandmarker,
     faceProp,
-    mirror,
-    settings.splitScene,
-    mode,
-    mySeat,
-  ]);
+  });
 
   const inviteUrl =
     typeof window !== 'undefined' && roomCode
@@ -425,7 +373,10 @@ export function BoothLobby({
             autoPlay
             playsInline
             className="h-full w-full object-cover"
-            style={{ filter: filterDef.cssFilter }}
+            style={{
+              transform: partner?.mirrored === false ? undefined : 'scaleX(-1)',
+              filter: filterDef.cssFilter,
+            }}
           />
         ) : (
           <div className="flex h-full w-full flex-col items-center justify-center gap-3 p-4 text-center text-ivory/85">
@@ -698,51 +649,10 @@ export function BoothLobby({
               )}
 
               {/* Non-Captured Champagne-Brass SVG Pose Guide Overlay */}
-              {poseGuideMarkup && (
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0"
-                >
-                  <svg
-                    viewBox={poseGuideMarkup.viewBox}
-                    preserveAspectRatio="xMidYMid meet"
-                    className="h-full w-full"
-                  >
-                    {poseGuideMarkup.paths.map((p, idx) => (
-                      <path
-                        key={idx}
-                        d={p.d}
-                        fill="none"
-                        stroke="rgba(198, 155, 82, 0.72)"
-                        strokeWidth={p.strokeWidth ?? 1.2}
-                        strokeOpacity={p.opacity ?? 0.85}
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeDasharray={p.dashed ? '3 2.2' : undefined}
-                      />
-                    ))}
-                    {poseGuideMarkup.circles.map((c, idx) => (
-                      <circle
-                        key={idx}
-                        cx={c.cx}
-                        cy={c.cy}
-                        r={c.r}
-                        fill={c.filled ? 'rgba(198, 155, 82, 0.72)' : 'none'}
-                        stroke={
-                          c.filled ? 'none' : 'rgba(198, 155, 82, 0.72)'
-                        }
-                        strokeWidth={1.1}
-                        strokeDasharray={c.dashed ? '2.5 2' : undefined}
-                        opacity={c.opacity ?? 0.85}
-                      />
-                    ))}
-                  </svg>
-
-                  <div className="absolute top-3.5 right-3.5 max-w-[52%] truncate rounded-full bg-darkroom/88 px-3 py-1 font-mono text-[10px] tracking-[0.12em] text-brass uppercase ring-1 ring-brass/35">
-                    {poseGuideDef.name} · Guide
-                  </div>
-                </div>
-              )}
+              <PoseGuideOverlay
+                guideId={settings.poseGuide}
+                badgeSuffix=" · Guide"
+              />
 
               {/* Champagne brass viewfinder corner reticle ticks */}
               <div
