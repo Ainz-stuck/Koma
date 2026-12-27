@@ -260,6 +260,11 @@ export function useDuoRoom(): UseDuoRoomReturn {
     }
     reactionTimersRef.current.clear();
     closePeerConnection();
+    activeCodeRef.current = null;
+    participantIdRef.current = null;
+    setParticipantId(null);
+    setRoom(null);
+    setError(null);
     setMessages([]);
     setReactions([]);
     setPartnerCursor(null);
@@ -433,14 +438,14 @@ export function useDuoRoom(): UseDuoRoomReturn {
       void syncClock(socket);
 
       // Rejoin automatically after transient socket reconnect
-      if (activeCodeRef.current) {
+      const rejoinCode = activeCodeRef.current;
+      if (rejoinCode) {
         const storedId =
-          participantIdRef.current ??
-          readStoredParticipantId(activeCodeRef.current);
+          participantIdRef.current ?? readStoredParticipantId(rejoinCode);
         socket.emit(
           'room:join',
           {
-            code: activeCodeRef.current,
+            code: rejoinCode,
             participantId: storedId,
             name: activeNameRef.current,
             city: activeCityRef.current,
@@ -452,6 +457,12 @@ export function useDuoRoom(): UseDuoRoomReturn {
             countdown?: CountdownPlan;
             error?: string;
           }) => {
+            if (
+              socketRef.current !== socket ||
+              activeCodeRef.current !== rejoinCode
+            ) {
+              return;
+            }
             if (ack?.ok && ack.room && ack.participantId) {
               writeStoredParticipantId(ack.room.code, ack.participantId);
               setParticipantId(ack.participantId);
@@ -460,6 +471,11 @@ export function useDuoRoom(): UseDuoRoomReturn {
                 applyCountdownPlan(ack.countdown);
               }
               setError(null);
+            } else {
+              resetRoomTransientState();
+              setError(
+                'This Duo room expired or the studio restarted. Start a new room to continue.'
+              );
             }
           }
         );
@@ -646,7 +662,13 @@ export function useDuoRoom(): UseDuoRoomReturn {
       socket.disconnect();
       socketRef.current = null;
     };
-  }, [applyCountdownPlan, closePeerConnection, ensurePeerConnection, syncClock]);
+  }, [
+    applyCountdownPlan,
+    closePeerConnection,
+    ensurePeerConnection,
+    resetRoomTransientState,
+    syncClock,
+  ]);
 
   // ─── ROOM & SESSION ACTIONS ─────────────────────────────────────────────────
 

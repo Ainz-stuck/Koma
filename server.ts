@@ -26,6 +26,7 @@ async function main(): Promise<void> {
   const upgradeHandler = app.getUpgradeHandler();
 
   const roomManager = new RoomManager();
+  let shuttingDown = false;
 
   const httpServer = createServer((req, res) => {
     const pathname = req.url?.split('?')[0];
@@ -33,12 +34,16 @@ async function main(): Promise<void> {
       pathname === '/api/health' &&
       (req.method === 'GET' || req.method === 'HEAD')
     ) {
-      const body = JSON.stringify({
-        ok: true,
-        uptimeSec: Math.floor(process.uptime()),
-        rooms: roomManager.getRoomCount(),
-      });
-      res.statusCode = 200;
+      const body = JSON.stringify(
+        shuttingDown
+          ? { ok: false, shuttingDown: true }
+          : {
+              ok: true,
+              uptimeSec: Math.floor(process.uptime()),
+              rooms: roomManager.getRoomCount(),
+            }
+      );
+      res.statusCode = shuttingDown ? 503 : 200;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       res.setHeader('Cache-Control', 'no-store');
       res.end(req.method === 'HEAD' ? undefined : body);
@@ -121,7 +126,6 @@ async function main(): Promise<void> {
   // Initial opportunistic cleanup on startup.
   void cleanupExpiredShares().catch(() => {});
 
-  let shuttingDown = false;
   const shutdown = (signal: string) => {
     if (shuttingDown) return;
     shuttingDown = true;
@@ -144,13 +148,7 @@ async function main(): Promise<void> {
         });
     };
 
-    io.close(() => {
-      if (httpServer.listening) {
-        httpServer.close(() => finish());
-      } else {
-        finish();
-      }
-    });
+    io.close(() => finish());
   };
 
   process.once('SIGTERM', () => shutdown('SIGTERM'));

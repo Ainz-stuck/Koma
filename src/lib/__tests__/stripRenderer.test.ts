@@ -465,4 +465,94 @@ describe('resolveCaptionFontFamily', () => {
     expect(resolveCaptionFontFamily('handwritten')).toContain('cursive');
     expect(resolveCaptionFontFamily('mono')).toContain('monospace');
   });
+
+  it('awaits document.fonts.load for handwritten captions, skips it for serif, and survives rejected loads', async () => {
+    const loadMock = vi.fn().mockResolvedValue([]);
+    vi.stubGlobal('document', { fonts: { load: loadMock } });
+
+    const makeCanvas = () => {
+      const fillText = vi.fn();
+      const ctx = {
+        save: vi.fn(),
+        restore: vi.fn(),
+        setTransform: vi.fn(),
+        fillRect: vi.fn(),
+        strokeRect: vi.fn(),
+        beginPath: vi.fn(),
+        closePath: vi.fn(),
+        rect: vi.fn(),
+        clip: vi.fn(),
+        moveTo: vi.fn(),
+        lineTo: vi.fn(),
+        quadraticCurveTo: vi.fn(),
+        bezierCurveTo: vi.fn(),
+        arc: vi.fn(),
+        arcTo: vi.fn(),
+        ellipse: vi.fn(),
+        fill: vi.fn(),
+        stroke: vi.fn(),
+        translate: vi.fn(),
+        rotate: vi.fn(),
+        setLineDash: vi.fn(),
+        drawImage: vi.fn(),
+        createPattern: vi.fn(() => null),
+        createLinearGradient: vi.fn(() => ({ addColorStop: vi.fn() })),
+        createRadialGradient: vi.fn(() => ({ addColorStop: vi.fn() })),
+        measureText: vi.fn(() => ({ width: 40 })),
+        fillText,
+      } as unknown as CanvasRenderingContext2D;
+      return {
+        canvas: {
+          width: 0,
+          height: 0,
+          getContext: vi.fn(() => ctx),
+        } as unknown as HTMLCanvasElement,
+        fillText,
+      };
+    };
+
+    try {
+      const hand = makeCanvas();
+      await renderStripToCanvas(
+        hand.canvas,
+        createDefaultEditorState({
+          layout: 'polaroid-1x1',
+          captionFont: 'handwritten',
+          title: 'Tokyo Nights',
+        }),
+        [makeShot(0)]
+      );
+      expect(loadMock).toHaveBeenCalledTimes(1);
+      expect(loadMock.mock.calls[0][0]).toContain('cursive');
+      expect(loadMock.mock.calls[0][1]).toBe('Tokyo Nights');
+
+      loadMock.mockClear();
+      const serif = makeCanvas();
+      await renderStripToCanvas(
+        serif.canvas,
+        createDefaultEditorState({
+          layout: 'polaroid-1x1',
+          captionFont: 'serif',
+          title: 'Classic Print',
+        }),
+        [makeShot(0)]
+      );
+      expect(loadMock).not.toHaveBeenCalled();
+
+      loadMock.mockRejectedValueOnce(new Error('network offline'));
+      const offline = makeCanvas();
+      await renderStripToCanvas(
+        offline.canvas,
+        createDefaultEditorState({
+          layout: 'polaroid-1x1',
+          captionFont: 'handwritten',
+          title: 'Offline Strip',
+        }),
+        [makeShot(0)]
+      );
+      expect(offline.fillText).toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
