@@ -12,7 +12,11 @@ import {
   normalizeRoomCode,
   sanitizeCity,
 } from '@/server/roomManager';
-import { getRequiredShotCount } from '@/types/booth';
+import {
+  applyEditorPatch,
+  createDefaultEditorState,
+  getRequiredShotCount,
+} from '@/types/booth';
 
 function createClock(start = 1_700_000_000_000) {
   let current = start;
@@ -805,5 +809,48 @@ describe('RoomManager', () => {
     // Swapping seats in lobby also disarms ready
     rm.swapSeats(room.code);
     expect(rm.getRoom(room.code)?.participants.every((p) => !p.ready)).toBe(true);
+  });
+
+  it('rejects non-hex CSS values in customFrameColor and doodle color across validator and reducer', () => {
+    const evilUrl = 'url(https://evil.test/x)';
+    expect(
+      isValidEditorPatch({
+        type: 'set-frame',
+        frameTheme: 'ivory-classic',
+        customFrameColor: evilUrl,
+      })
+    ).toBe(false);
+    expect(
+      isValidEditorPatch({
+        type: 'set-frame',
+        frameTheme: 'ivory-classic',
+        customFrameColor: '#141210',
+      })
+    ).toBe(true);
+    expect(
+      isValidEditorPatch({
+        type: 'replace-state',
+        state: createDefaultEditorState({ customFrameColor: evilUrl }),
+      })
+    ).toBe(false);
+    expect(
+      isValidEditorPatch({
+        type: 'doodle-add',
+        stroke: {
+          id: 'd-evil',
+          color: evilUrl,
+          size: 8,
+          mode: 'ink',
+          points: [{ x: 0.5, y: 0.5 }],
+        },
+      })
+    ).toBe(false);
+
+    const reduced = applyEditorPatch(createDefaultEditorState(), {
+      type: 'set-frame',
+      frameTheme: 'ivory-classic',
+      customFrameColor: evilUrl,
+    });
+    expect(reduced.customFrameColor).toBeUndefined();
   });
 });

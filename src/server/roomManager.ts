@@ -3,6 +3,7 @@ import { DUO_POSE_PROMPTS } from '@/lib/presets';
 import { buildAutoDateline, buildAutoStripTitle } from '@/lib/profile';
 import {
   CUSTOM_STICKER_SRC_RE,
+  HEX_COLOR_RE,
   MAX_CUSTOM_STICKERS,
   MAX_CUSTOM_STICKER_SRC_LEN,
   MAX_DOODLES,
@@ -327,7 +328,7 @@ function isValidDoodleStroke(value: unknown): boolean {
     stroke.id.length > 0 &&
     stroke.id.length <= 64 &&
     typeof stroke.color === 'string' &&
-    stroke.color.length <= 32 &&
+    HEX_COLOR_RE.test(stroke.color) &&
     isFiniteNum(stroke.size) &&
     (stroke.mode === 'ink' || stroke.mode === 'neon') &&
     Array.isArray(stroke.points) &&
@@ -357,7 +358,8 @@ export function isValidEditorPatch(patch: unknown): patch is EditorPatch {
         typeof p.frameTheme === 'string' &&
         VALID_FRAMES.has(p.frameTheme as FrameThemeId) &&
         (p.customFrameColor === undefined ||
-          (typeof p.customFrameColor === 'string' && p.customFrameColor.length <= 32))
+          (typeof p.customFrameColor === 'string' &&
+            HEX_COLOR_RE.test(p.customFrameColor)))
       );
     case 'set-caption':
       return (
@@ -412,7 +414,8 @@ export function isValidEditorPatch(patch: unknown): patch is EditorPatch {
         typeof st.frameTheme === 'string' &&
         VALID_FRAMES.has(st.frameTheme as FrameThemeId) &&
         (st.customFrameColor === undefined ||
-          (typeof st.customFrameColor === 'string' && st.customFrameColor.length <= 32)) &&
+          (typeof st.customFrameColor === 'string' &&
+            HEX_COLOR_RE.test(st.customFrameColor))) &&
         typeof st.grain === 'boolean' &&
         Array.isArray(st.stickers) &&
         st.stickers.length <= MAX_STICKERS &&

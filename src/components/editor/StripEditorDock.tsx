@@ -540,11 +540,14 @@ export function StripEditorDock({
                         />
                         <span
                           className="h-full w-full"
-                          style={{
-                            background:
-                              editor.customFrameColor ||
-                              'conic-gradient(#D94B38, #C69B52, #89C98E, #99B8F5, #F48BA9, #D94B38)',
-                          }}
+                          style={
+                            editor.customFrameColor
+                              ? { backgroundColor: editor.customFrameColor }
+                              : {
+                                  backgroundImage:
+                                    'conic-gradient(#D94B38, #C69B52, #89C98E, #99B8F5, #F48BA9, #D94B38)',
+                                }
+                          }
                         />
                       </label>
 
@@ -728,14 +731,22 @@ export function StripEditorDock({
                   id="custom-sticker-file"
                   type="file"
                   accept="image/*"
-                  disabled={uploadingSticker || reachedCustomStickerCap}
+                  disabled={
+                    uploadingSticker ||
+                    reachedCustomStickerCap ||
+                    reachedTotalStickerCap
+                  }
                   onChange={handleCustomStickerUpload}
                   className="sr-only"
                 />
 
                 <button
                   type="button"
-                  disabled={uploadingSticker || reachedCustomStickerCap}
+                  disabled={
+                    uploadingSticker ||
+                    reachedCustomStickerCap ||
+                    reachedTotalStickerCap
+                  }
                   onClick={() => customStickerInputRef.current?.click()}
                   className="mt-2.5 inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-full border border-line-strong bg-surface px-4 py-2 text-xs font-medium text-ink transition-[background-color,color,border-color,transform,opacity] duration-500 ease-spring hover:border-ink hover:bg-ink hover:text-canvas active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45"
                 >
@@ -747,6 +758,10 @@ export function StripEditorDock({
                       />
                       <span>Preparing Sticker...</span>
                     </>
+                  ) : reachedTotalStickerCap ? (
+                    <span>
+                      Strip Sticker Limit Reached ({MAX_STICKERS}/{MAX_STICKERS})
+                    </span>
                   ) : reachedCustomStickerCap ? (
                     <span>
                       Sticker Limit Reached ({MAX_CUSTOM_STICKERS}/

@@ -289,6 +289,7 @@ export function createDefaultBoothSettings(
   };
 }
 
+export const HEX_COLOR_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 export const CUSTOM_STICKER_SRC_RE = /^data:image\/(?:png|webp|jpeg);base64,/i;
 export const MAX_CUSTOM_STICKER_SRC_LEN = 160_000;
 export const MAX_CUSTOM_STICKERS = 20;
@@ -323,6 +324,7 @@ function sanitizeSticker(sticker: StickerInstance): StickerInstance {
 function sanitizeStroke(stroke: DoodleStroke): DoodleStroke {
   return {
     ...stroke,
+    color: HEX_COLOR_RE.test(stroke.color) ? stroke.color : '#161311',
     size: clamp(stroke.size, 1, 48),
     points: stroke.points.map((p) => ({
       x: clamp(p.x, 0, 1),
@@ -352,7 +354,11 @@ export function applyEditorPatch(
       return {
         ...state,
         frameTheme: patch.frameTheme,
-        customFrameColor: patch.customFrameColor,
+        customFrameColor:
+          typeof patch.customFrameColor === 'string' &&
+          HEX_COLOR_RE.test(patch.customFrameColor)
+            ? patch.customFrameColor
+            : undefined,
       };
 
     case 'set-caption':
@@ -441,8 +447,9 @@ export function applyEditorPatch(
             ? patch.state.captionFont
             : 'serif',
         customFrameColor:
-          typeof patch.state.customFrameColor === 'string'
-            ? patch.state.customFrameColor.slice(0, 32)
+          typeof patch.state.customFrameColor === 'string' &&
+          HEX_COLOR_RE.test(patch.state.customFrameColor)
+            ? patch.state.customFrameColor
             : undefined,
         pressMasthead:
           typeof patch.state.pressMasthead === 'string'
