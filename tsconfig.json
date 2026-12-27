@@ -33,11 +33,11 @@
     "next-env.d.ts",
     "server.ts",
     "src/**/*.ts",
-    "src/**/*.tsx",
-    ".next-dev/types/**/*.ts"
+    "src/**/*.tsx"
   ],
   "exclude": [
     "node_modules",
-    "my-app"
+    "my-app",
+    ".next-dev"
   ]
 }

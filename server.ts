@@ -25,7 +25,26 @@ async function main(): Promise<void> {
   await app.prepare();
   const upgradeHandler = app.getUpgradeHandler();
 
+  const roomManager = new RoomManager();
+
   const httpServer = createServer((req, res) => {
+    const pathname = req.url?.split('?')[0];
+    if (
+      pathname === '/api/health' &&
+      (req.method === 'GET' || req.method === 'HEAD')
+    ) {
+      const body = JSON.stringify({
+        ok: true,
+        uptimeSec: Math.floor(process.uptime()),
+        rooms: roomManager.getRoomCount(),
+      });
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store');
+      res.end(req.method === 'HEAD' ? undefined : body);
+      return;
+    }
+
     // Always overwrite internal client IP header from TCP socket so callers cannot spoof it.
     req.headers['x-koma-client-ip'] = req.socket.remoteAddress || '';
     void handle(req, res);
@@ -84,7 +103,6 @@ async function main(): Promise<void> {
     });
   });
 
-  const roomManager = new RoomManager();
   attachSocketHandlers(io, roomManager);
 
   const roomSweepTimer = setInterval(() => {
@@ -102,6 +120,41 @@ async function main(): Promise<void> {
 
   // Initial opportunistic cleanup on startup.
   void cleanupExpiredShares().catch(() => {});
+
+  let shuttingDown = false;
+  const shutdown = (signal: string) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`[koma] Received ${signal}, shutting down...`);
+    clearInterval(roomSweepTimer);
+    clearInterval(shareSweepTimer);
+
+    const forceTimer = setTimeout(() => {
+      process.exit(1);
+    }, 10_000);
+    forceTimer.unref();
+
+    const finish = () => {
+      void app
+        .close()
+        .catch(() => {})
+        .finally(() => {
+          clearTimeout(forceTimer);
+          process.exit(0);
+        });
+    };
+
+    io.close(() => {
+      if (httpServer.listening) {
+        httpServer.close(() => finish());
+      } else {
+        finish();
+      }
+    });
+  };
+
+  process.once('SIGTERM', () => shutdown('SIGTERM'));
+  process.once('SIGINT', () => shutdown('SIGINT'));
 
   httpServer.listen(port, hostname, () => {
     console.log(`[koma] Ready on http://localhost:${port} (${dev ? 'dev' : 'prod'})`);

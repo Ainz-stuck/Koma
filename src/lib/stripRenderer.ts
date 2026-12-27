@@ -349,7 +349,7 @@ function drawImageCoverRect(
   ctx.drawImage(img, crop.sx, crop.sy, crop.sw, crop.sh, dx, dy, dw, dh);
 }
 
-function resolveCaptionFontFamily(captionFont: CaptionFontId): string {
+export function resolveCaptionFontFamily(captionFont: CaptionFontId): string {
   const readVar = (varName: string): string | null => {
     if (typeof window === 'undefined') return null;
     const raw = getComputedStyle(document.documentElement)
@@ -359,12 +359,8 @@ function resolveCaptionFontFamily(captionFont: CaptionFontId): string {
   };
 
   switch (captionFont) {
-    case 'serif': {
-      const loaded = readVar('--font-fraunces');
-      return loaded
-        ? `${loaded}, Georgia, "Times New Roman", serif`
-        : 'Georgia, "Times New Roman", serif';
-    }
+    case 'serif':
+      return 'Georgia, "Times New Roman", serif';
     case 'handwritten': {
       const loaded = readVar('--font-caveat');
       return loaded ? `${loaded}, cursive` : 'cursive';
@@ -375,6 +371,34 @@ function resolveCaptionFontFamily(captionFont: CaptionFontId): string {
         ? `${loaded}, ui-monospace, SFMono-Regular, monospace`
         : 'ui-monospace, SFMono-Regular, monospace';
     }
+  }
+}
+
+async function ensureCaptionFontReady(
+  captionFont: CaptionFontId,
+  sampleText: string
+): Promise<void> {
+  if (captionFont === 'serif') return;
+  if (
+    typeof document === 'undefined' ||
+    !('fonts' in document) ||
+    typeof document.fonts?.load !== 'function'
+  ) {
+    return;
+  }
+
+  const family = resolveCaptionFontFamily(captionFont);
+  const text = sampleText.trim() || 'Koma Studio 2026';
+  let timerId: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      document.fonts.load(`600 48px ${family}`, text).catch(() => undefined),
+      new Promise<void>((resolve) => {
+        timerId = setTimeout(resolve, 1500);
+      }),
+    ]);
+  } finally {
+    if (timerId !== undefined) clearTimeout(timerId);
   }
 }
 
@@ -948,6 +972,7 @@ export async function renderStripToCanvas(
         };
       })
     ),
+    ensureCaptionFontReady(editor.captionFont, editor.title),
   ]);
 
   if (opts.shouldCancel?.()) return;

@@ -93,7 +93,7 @@ const CAPTION_FONTS: Array<{
   label: string;
   sampleClass: string;
 }> = [
-  { id: 'serif', label: 'Serif', sampleClass: 'font-display' },
+  { id: 'serif', label: 'Serif', sampleClass: 'font-serif' },
   { id: 'handwritten', label: 'Handwritten', sampleClass: 'font-hand text-base' },
   { id: 'mono', label: 'Mono', sampleClass: 'font-mono text-xs tracking-wider' },
 ];
@@ -431,125 +431,140 @@ export function StripEditorDock({
                 </div>
               </div>
 
-              <div>
-                <label className="mb-3 block font-mono text-[10px] font-medium tracking-[0.2em] text-muted uppercase">
-                  Frame Packs
-                </label>
-                <div className="grid grid-cols-2 gap-2.5">
-                  {FRAME_THEMES.map((theme) => {
-                    const active =
-                      editor.frameTheme === theme.id &&
-                      !editor.customFrameColor;
-                    return (
-                      <button
-                        key={theme.id}
-                        type="button"
-                        onClick={() =>
-                          commitPatch({
-                            type: 'set-frame',
-                            frameTheme: theme.id,
-                            customFrameColor: undefined,
-                          })
-                        }
-                        className={`flex items-center gap-2.5 rounded-2xl border p-2.5 text-left transition-[background-color,border-color,transform] duration-500 ease-spring active:scale-[0.98] ${
-                          active
-                            ? 'border-accent/70 bg-accent/10'
-                            : 'border-line bg-subtle hover:border-line-strong hover:bg-surface'
-                        }`}
+              {editor.layout === 'magazine-cover' ? (
+                <div className="rounded-2xl border border-line bg-subtle p-4">
+                  <p className="font-mono text-[10px] font-medium tracking-[0.2em] text-muted uppercase">
+                    Full-Bleed Print
+                  </p>
+                  <p className="mt-1.5 text-xs leading-relaxed text-ink">
+                    Magazine Cover prints edge-to-edge with no outer border. Switch
+                    to Strip, Grid, Polaroid, or Newspaper to apply Frame Packs and
+                    custom frame tints.
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <div>
+                    <label className="mb-3 block font-mono text-[10px] font-medium tracking-[0.2em] text-muted uppercase">
+                      Frame Packs
+                    </label>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      {FRAME_THEMES.map((theme) => {
+                        const active =
+                          editor.frameTheme === theme.id &&
+                          !editor.customFrameColor;
+                        return (
+                          <button
+                            key={theme.id}
+                            type="button"
+                            onClick={() =>
+                              commitPatch({
+                                type: 'set-frame',
+                                frameTheme: theme.id,
+                                customFrameColor: undefined,
+                              })
+                            }
+                            className={`flex items-center gap-2.5 rounded-2xl border p-2.5 text-left transition-[background-color,border-color,transform] duration-500 ease-spring active:scale-[0.98] ${
+                              active
+                                ? 'border-accent/70 bg-accent/10'
+                                : 'border-line bg-subtle hover:border-line-strong hover:bg-surface'
+                            }`}
+                          >
+                            <span
+                              style={getFramePreviewStyle(theme)}
+                              className="h-9 w-9 shrink-0 rounded-xl border border-line-strong"
+                            />
+                            <div className="min-w-0">
+                              <div className="truncate text-xs font-semibold text-ink">
+                                {theme.name}
+                              </div>
+                              <div className="font-mono text-[10px] text-muted capitalize">
+                                {theme.pattern.replace('-', ' ')}
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="rounded-2xl border border-line bg-subtle p-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <label
+                        htmlFor="custom-frame-color"
+                        className="font-mono text-[10px] font-medium tracking-[0.2em] text-muted uppercase"
                       >
-                        <span
-                          style={getFramePreviewStyle(theme)}
-                          className="h-9 w-9 shrink-0 rounded-xl border border-line-strong"
+                        Custom Frame Tint
+                      </label>
+                      {editor.customFrameColor && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            commitPatch({
+                              type: 'set-frame',
+                              frameTheme: editor.frameTheme,
+                              customFrameColor: undefined,
+                            })
+                          }
+                          className="font-mono text-[10px] font-medium tracking-wider text-accent-fg uppercase transition-opacity duration-300 ease-spring hover:opacity-75"
+                        >
+                          Reset
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="mt-3 flex flex-wrap items-center gap-2.5">
+                      <label className="relative flex h-8 w-8 cursor-pointer items-center justify-center overflow-hidden rounded-full border border-line-strong bg-surface transition-transform duration-500 ease-spring hover:scale-110">
+                        <input
+                          id="custom-frame-color"
+                          type="color"
+                          value={editor.customFrameColor || '#FDFBF7'}
+                          onChange={(e) =>
+                            commitPatch({
+                              type: 'set-frame',
+                              frameTheme: editor.frameTheme,
+                              customFrameColor: e.target.value,
+                            })
+                          }
+                          className="absolute inset-0 h-12 w-12 cursor-pointer opacity-0"
                         />
-                        <div className="min-w-0">
-                          <div className="truncate text-xs font-semibold text-ink">
-                            {theme.name}
-                          </div>
-                          <div className="font-mono text-[10px] text-muted capitalize">
-                            {theme.pattern.replace('-', ' ')}
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+                        <span
+                          className="h-full w-full"
+                          style={{
+                            background:
+                              editor.customFrameColor ||
+                              'conic-gradient(#D94B38, #C69B52, #89C98E, #99B8F5, #F48BA9, #D94B38)',
+                          }}
+                        />
+                      </label>
 
-              <div className="rounded-2xl border border-line bg-subtle p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <label
-                    htmlFor="custom-frame-color"
-                    className="font-mono text-[10px] font-medium tracking-[0.2em] text-muted uppercase"
-                  >
-                    Custom Frame Tint
-                  </label>
-                  {editor.customFrameColor && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        commitPatch({
-                          type: 'set-frame',
-                          frameTheme: editor.frameTheme,
-                          customFrameColor: undefined,
-                        })
-                      }
-                      className="font-mono text-[10px] font-medium tracking-wider text-accent-fg uppercase transition-opacity duration-300 ease-spring hover:opacity-75"
-                    >
-                      Reset
-                    </button>
-                  )}
-                </div>
-
-                <div className="mt-3 flex flex-wrap items-center gap-2.5">
-                  <label className="relative flex h-8 w-8 cursor-pointer items-center justify-center overflow-hidden rounded-full border border-line-strong bg-surface transition-transform duration-500 ease-spring hover:scale-110">
-                    <input
-                      id="custom-frame-color"
-                      type="color"
-                      value={editor.customFrameColor || '#FDFBF7'}
-                      onChange={(e) =>
-                        commitPatch({
-                          type: 'set-frame',
-                          frameTheme: editor.frameTheme,
-                          customFrameColor: e.target.value,
-                        })
-                      }
-                      className="absolute inset-0 h-12 w-12 cursor-pointer opacity-0"
-                    />
-                    <span
-                      className="h-full w-full"
-                      style={{
-                        background:
-                          editor.customFrameColor ||
-                          'conic-gradient(#D94B38, #C69B52, #89C98E, #99B8F5, #F48BA9, #D94B38)',
-                      }}
-                    />
-                  </label>
-
-                  {CUSTOM_FRAME_SWATCHES.map((hex) => {
-                    const active = editor.customFrameColor === hex;
-                    return (
-                      <button
-                        key={hex}
-                        type="button"
-                        aria-label={`Set frame color ${hex}`}
-                        onClick={() =>
-                          commitPatch({
-                            type: 'set-frame',
-                            frameTheme: editor.frameTheme,
-                            customFrameColor: hex,
-                          })
-                        }
-                        style={{ backgroundColor: hex }}
-                        className={`h-7 w-7 rounded-full transition-transform duration-500 ease-spring hover:scale-110 ${
-                          active
-                            ? 'scale-110 ring-2 ring-accent ring-offset-2 ring-offset-subtle'
-                            : 'border border-line-strong'
-                        }`}
-                      />
-                    );
-                  })}
-                </div>
-              </div>
+                      {CUSTOM_FRAME_SWATCHES.map((hex) => {
+                        const active = editor.customFrameColor === hex;
+                        return (
+                          <button
+                            key={hex}
+                            type="button"
+                            aria-label={`Set frame color ${hex}`}
+                            onClick={() =>
+                              commitPatch({
+                                type: 'set-frame',
+                                frameTheme: editor.frameTheme,
+                                customFrameColor: hex,
+                              })
+                            }
+                            style={{ backgroundColor: hex }}
+                            className={`h-7 w-7 rounded-full transition-transform duration-500 ease-spring hover:scale-110 ${
+                              active
+                                ? 'scale-110 ring-2 ring-accent ring-offset-2 ring-offset-subtle'
+                                : 'border border-line-strong'
+                            }`}
+                          />
+                        );
+                      })}
+                    </div>
+                  </div>
+                </>
+              )}
             </>
           )}
 

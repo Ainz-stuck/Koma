@@ -23,19 +23,28 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
   if (!share) {
     return {
-      title: 'Strip Not Found | Koma Studio',
+      title: 'Strip Not Found',
       description: 'This Koma photo strip link has expired or could not be found.',
+      robots: {
+        index: false,
+        follow: false,
+      },
     };
   }
 
-  const title = `${share.title || 'Koma Photo Strip'} | Koma Studio`;
+  const stripTitle = share.title || 'Koma Photo Strip';
+  const fullTitle = `${stripTitle} | Koma Studio`;
   const description = `View and download this ${share.mode} photo strip made in Koma Studio${share.dateText ? ` (${share.dateText})` : ''}.`;
 
   return {
-    title,
+    title: stripTitle,
     description,
+    robots: {
+      index: false,
+      follow: false,
+    },
     openGraph: {
-      title,
+      title: fullTitle,
       description,
       type: 'website',
       images: [
@@ -47,7 +56,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     },
     twitter: {
       card: 'summary_large_image',
-      title,
+      title: fullTitle,
       description,
       images: [share.imageUrl],
     },

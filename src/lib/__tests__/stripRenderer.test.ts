@@ -12,6 +12,7 @@ import {
   getShotSourcesForRender,
   hasAnyLiveFrames,
   renderStripToCanvas,
+  resolveCaptionFontFamily,
   type SlotRect,
 } from '@/lib/stripRenderer';
 import {
@@ -452,5 +453,16 @@ describe('Editorial press renderStripToCanvas', () => {
     );
     expect(magMock.fillTextCalls.join(' ')).toContain('THE DUO ISSUE');
     expect(magMock.fillTextCalls).not.toContain('KOMA STUDIO');
+  });
+});
+
+describe('resolveCaptionFontFamily', () => {
+  it('returns editorial Georgia serif without stale Fraunces variable and valid stacks for handwritten and mono', () => {
+    const serif = resolveCaptionFontFamily('serif');
+    expect(serif).toBe('Georgia, "Times New Roman", serif');
+    expect(serif).not.toContain('fraunces');
+
+    expect(resolveCaptionFontFamily('handwritten')).toContain('cursive');
+    expect(resolveCaptionFontFamily('mono')).toContain('monospace');
   });
 });

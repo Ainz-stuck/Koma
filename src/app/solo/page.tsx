@@ -425,7 +425,7 @@ function SoloBoothInner() {
     setSelectedIndices([]);
     setActiveRecordId(undefined);
     if (editIdParam) {
-      router.replace('/solo');
+      router.replace(uploadMode ? '/solo?mode=upload' : '/solo');
     }
     if (uploadMode) {
       setPhase('shooting');
@@ -604,6 +604,12 @@ function SoloBoothInner() {
   );
 }
 
+function SoloBoothRouteGate() {
+  const searchParams = useSearchParams();
+  const routeKey = `${searchParams.get('mode') ?? ''}|${searchParams.get('style') ?? ''}|${searchParams.get('edit') ?? ''}`;
+  return <SoloBoothInner key={routeKey} />;
+}
+
 export default function SoloPage() {
   return (
     <Suspense
@@ -629,7 +635,7 @@ export default function SoloPage() {
         </div>
       }
     >
-      <SoloBoothInner />
+      <SoloBoothRouteGate />
     </Suspense>
   );
 }

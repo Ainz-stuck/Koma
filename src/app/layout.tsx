@@ -38,7 +38,10 @@ function resolveMetadataBase(): URL {
 
 export const metadata: Metadata = {
   metadataBase: resolveMetadataBase(),
-  title: 'Koma · Same Photo Strip, Anywhere',
+  title: {
+    default: 'Koma · Same Photo Strip, Anywhere',
+    template: '%s | Koma Studio',
+  },
   description:
     'Same photo strip, anywhere. Solo & real-time Duo online photobooth studio with synchronized split-screen capture, AR face props, collaborative strip editing, and instant 300 DPI prints.',
   twitter: {

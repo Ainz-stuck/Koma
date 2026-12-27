@@ -230,6 +230,8 @@ export function useDuoRoom(): UseDuoRoomReturn {
 
   // ─── WEBRTC PEER CONNECTION LIFECYCLE ───────────────────────────────────────
 
+  const peerPartnerIdRef = useRef<string | null>(null);
+
   const closePeerConnection = useCallback(() => {
     if (pcRef.current) {
       try {
@@ -243,6 +245,7 @@ export function useDuoRoom(): UseDuoRoomReturn {
       }
       pcRef.current = null;
     }
+    peerPartnerIdRef.current = null;
     videoSenderRef.current = null;
     audioSenderRef.current = null;
     pendingIceRef.current = [];
@@ -250,6 +253,18 @@ export function useDuoRoom(): UseDuoRoomReturn {
     ignoreOfferRef.current = false;
     setRemoteStream(null);
   }, []);
+
+  const resetRoomTransientState = useCallback(() => {
+    for (const timer of reactionTimersRef.current) {
+      window.clearTimeout(timer);
+    }
+    reactionTimersRef.current.clear();
+    closePeerConnection();
+    setMessages([]);
+    setReactions([]);
+    setPartnerCursor(null);
+    setCountdownPlan(null);
+  }, [closePeerConnection]);
 
   const syncTracksToPeer = useCallback((pc: RTCPeerConnection, stream: MediaStream | null) => {
     const videoTrack = stream?.getVideoTracks()[0] ?? null;
@@ -365,6 +380,12 @@ export function useDuoRoom(): UseDuoRoomReturn {
       setPartnerCursor(null);
       return;
     }
+
+    if (peerPartnerIdRef.current && peerPartnerIdRef.current !== partnerId) {
+      closePeerConnection();
+      setPartnerCursor(null);
+    }
+    peerPartnerIdRef.current = partnerId;
 
     const pc = ensurePeerConnection();
     if (!pc) return;
@@ -647,6 +668,7 @@ export function useDuoRoom(): UseDuoRoomReturn {
 
       activeNameRef.current = name;
       activeCityRef.current = city;
+      resetRoomTransientState();
 
       return new Promise((resolve) => {
         socket.emit(
@@ -682,7 +704,7 @@ export function useDuoRoom(): UseDuoRoomReturn {
         );
       });
     },
-    [applyCountdownPlan, syncClock]
+    [applyCountdownPlan, resetRoomTransientState, syncClock]
   );
 
   const joinRoom = useCallback(
@@ -705,6 +727,9 @@ export function useDuoRoom(): UseDuoRoomReturn {
       const storedParticipantId = readStoredParticipantId(normalized);
       activeNameRef.current = name;
       activeCityRef.current = city;
+      if (activeCodeRef.current && activeCodeRef.current !== normalized) {
+        resetRoomTransientState();
+      }
 
       return new Promise((resolve) => {
         socket.emit(
@@ -748,7 +773,7 @@ export function useDuoRoom(): UseDuoRoomReturn {
         );
       });
     },
-    [applyCountdownPlan, syncClock]
+    [applyCountdownPlan, resetRoomTransientState, syncClock]
   );
 
   const updateProfile = useCallback(

@@ -422,20 +422,23 @@ describe('Shares API & ShareStore', () => {
     expect(res.status).toBe(201);
     const { id } = (await res.json()) as { id: string };
 
-    // Valid share SSR metadata includes title & OpenGraph image
+    // Valid share SSR metadata includes title (composed with root template), noindex, and OpenGraph image
     const okMeta = await generateShareMetadata({
       params: Promise.resolve({ id }),
     });
-    expect(okMeta.title).toBe('Tokyo Strip | Koma Studio');
+    expect(okMeta.title).toBe('Tokyo Strip');
+    expect(okMeta.robots).toEqual({ index: false, follow: false });
+    expect(okMeta.openGraph?.title).toBe('Tokyo Strip | Koma Studio');
     expect(okMeta.openGraph?.images).toEqual([
       { url: `/api/shares/${id}/image`, alt: 'Tokyo Strip' },
     ]);
 
-    // Invalid ID SSR metadata returns Not Found safely
+    // Invalid ID SSR metadata returns Not Found safely with noindex
     const badMeta = await generateShareMetadata({
       params: Promise.resolve({ id: '../bad' }),
     });
-    expect(badMeta.title).toBe('Strip Not Found | Koma Studio');
+    expect(badMeta.title).toBe('Strip Not Found');
+    expect(badMeta.robots).toEqual({ index: false, follow: false });
 
     // Backdate past 7-day TTL: both meta & image routes return 404 before sweep runs
     const metaPath = path.join(tempDir, `${id}.json`);
