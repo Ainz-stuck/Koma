@@ -23,7 +23,7 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:3000/?home=1`. To test Duo sync locally on one machine, click **Start Duo Room** and then **Test Duo in 2nd Tab**.
+Open `http://localhost:3000`. To test Duo sync locally on one machine, click **Start Duo Room** and then **Test Duo in 2nd Tab**.
 
 ### Scripts
 

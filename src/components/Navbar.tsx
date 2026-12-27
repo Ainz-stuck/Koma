@@ -15,13 +15,18 @@ import {
 } from '@phosphor-icons/react';
 import { KomaLogo } from '@/components/brand/KomaLogo';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
-import { isMuted, toggleMuted } from '@/lib/sound';
+import {
+  isMuted,
+  playReactionChime,
+  toggleMuted,
+  unlockAudio,
+} from '@/lib/sound';
 
 const DRAWER_LINKS = [
   {
     label: 'Studio Home',
     note: 'Editorial launcher & booth cabinets',
-    href: '/?home=1',
+    href: '/',
     delayClass: 'delay-75',
   },
   {
@@ -121,7 +126,12 @@ export function Navbar() {
   }, [menuOpen]);
 
   const handleToggleMute = () => {
-    setMuted(toggleMuted());
+    const nextMuted = toggleMuted();
+    setMuted(nextMuted);
+    if (!nextMuted) {
+      unlockAudio();
+      playReactionChime();
+    }
   };
 
   const handleToggleTheme = () => {
@@ -151,7 +161,7 @@ export function Navbar() {
         >
           {/* Brand Emblem */}
           <Link
-            href="/?home=1"
+            href="/"
             onClick={() => setMenuOpen(false)}
             aria-label="Koma home"
             className="group inline-flex shrink-0 items-center whitespace-nowrap rounded-full py-1 pl-1.5 pr-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
@@ -176,7 +186,8 @@ export function Navbar() {
             />
 
             <Link
-              href="/?home=1"
+              href="/"
+              onClick={() => setMenuOpen(false)}
               aria-current={isStudio ? 'page' : undefined}
               className={`inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-xs font-medium transition-[background-color,color,transform] duration-200 ease-spring active:scale-[0.98] ${
                 menuOpen
@@ -194,6 +205,7 @@ export function Navbar() {
 
             <Link
               href="/solo"
+              onClick={() => setMenuOpen(false)}
               aria-current={isSolo ? 'page' : undefined}
               className={`inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-xs font-medium transition-[background-color,color,transform] duration-200 ease-spring active:scale-[0.98] ${
                 menuOpen
@@ -210,6 +222,7 @@ export function Navbar() {
 
             <Link
               href="/gallery"
+              onClick={() => setMenuOpen(false)}
               aria-current={isGallery ? 'page' : undefined}
               className={`inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-xs font-medium transition-[background-color,color,transform] duration-200 ease-spring active:scale-[0.98] ${
                 menuOpen

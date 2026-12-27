@@ -50,6 +50,7 @@ import {
   getSplitSceneById,
 } from '@/lib/presets';
 import type { SelfieSegmenterHandle } from '@/lib/segmentation';
+import { unlockAudio } from '@/lib/sound';
 import type {
   BoothSettings,
   BoothStyleId,
@@ -879,7 +880,10 @@ export function BoothLobby({
                 variant={me?.ready ? 'ink' : 'coral'}
                 size="lg"
                 disabled={!connected || (!me?.ready && !localStream)}
-                onClick={() => onToggleReady?.(!me?.ready)}
+                onClick={() => {
+                  unlockAudio();
+                  onToggleReady?.(!me?.ready);
+                }}
                 className={`flex-1 justify-between ${
                   me?.ready
                     ? '!bg-emerald-700 !text-[#FAFAFA] hover:!bg-emerald-800 !shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_18px_36px_-16px_rgba(4,120,87,0.42)]'
@@ -907,7 +911,10 @@ export function BoothLobby({
                   variant="coral"
                   size="lg"
                   disabled={!localStream}
-                  onClick={onStartSolo}
+                  onClick={() => {
+                    unlockAudio();
+                    onStartSolo?.();
+                  }}
                   className="flex-1 justify-between"
                   leadingIcon={<Camera size={18} weight="light" />}
                   icon={<ArrowUpRight size={17} weight="light" />}

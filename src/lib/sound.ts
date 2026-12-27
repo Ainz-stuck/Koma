@@ -51,6 +51,14 @@ function getAudioContext(): AudioContext | null {
   return audioCtx;
 }
 
+/**
+ * Unlocks or resumes the shared AudioContext inside a direct user gesture so
+ * later async events (e.g. Duo Socket.IO countdowns) are not silenced by autoplay policies.
+ */
+export function unlockAudio(): void {
+  void getAudioContext();
+}
+
 function getNoiseBuffer(ctx: AudioContext): AudioBuffer {
   if (noiseBufferCache && noiseBufferCache.sampleRate === ctx.sampleRate) {
     return noiseBufferCache;

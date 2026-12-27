@@ -508,7 +508,7 @@ function DuoRoomInner() {
                 Create New Duo Room
               </IslandLink>
               <IslandLink
-                href="/?home=1"
+                href="/"
                 variant="light"
                 size="md"
                 leadingIcon={<ArrowLeft size={15} weight="light" />}

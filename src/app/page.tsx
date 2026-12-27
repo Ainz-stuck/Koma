@@ -278,7 +278,7 @@ export default function HomePage() {
       <footer className="border-t border-line py-8">
         <div className="flex flex-col items-start justify-between gap-5 sm:flex-row sm:items-center">
           <Link
-            href="/?home=1"
+            href="/"
             aria-label="Koma home"
             className="group inline-flex rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
           >

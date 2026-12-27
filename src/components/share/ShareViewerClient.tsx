@@ -125,7 +125,7 @@ export function ShareViewerClient({
           </p>
           <div className="mt-8">
             <IslandLink
-              href="/?home=1"
+              href="/"
               variant="coral"
               size="lg"
               leadingIcon={<Camera weight="light" className="h-4 w-4" aria-hidden="true" />}
@@ -343,7 +343,7 @@ export function ShareViewerClient({
                 Instant solo strips or synchronized split-screen Duo rooms from anywhere.
               </p>
               <IslandLink
-                href="/?home=1"
+                href="/"
                 variant="coral"
                 size="md"
                 className="mt-5 w-full justify-between"
