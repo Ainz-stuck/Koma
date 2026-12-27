@@ -35,10 +35,20 @@ export interface AttachSocketHandlersOptions {
 }
 
 export function normalizeAllowedOrigins(raw: string | undefined): string[] {
-  return (raw ?? '')
-    .split(',')
-    .map((s) => s.trim().replace(/\/+$/, ''))
-    .filter(Boolean);
+  const out: string[] = [];
+  for (const part of (raw ?? '').split(',')) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        out.push(parsed.origin);
+      }
+    } catch {
+      // Ignore malformed origins (e.g. empty Railway domain ref 'https://') so same-origin fallback still works.
+    }
+  }
+  return out;
 }
 
 export function isOriginAllowed(

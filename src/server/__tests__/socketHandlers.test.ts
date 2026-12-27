@@ -517,8 +517,11 @@ describe('attachSocketHandlers', () => {
   });
 
   it('validates Socket.IO origins, trailing slashes, client IPs, and sid upgrade requests', () => {
-    const allowed = normalizeAllowedOrigins('https://koma.app/, https://duo.koma.app/// ');
+    const allowed = normalizeAllowedOrigins(
+      'https://koma.app/, https://duo.koma.app///, https://, not-a-url, ftp://bad.example'
+    );
     expect(allowed).toEqual(['https://koma.app', 'https://duo.koma.app']);
+    expect(normalizeAllowedOrigins('https://')).toEqual([]);
 
     expect(isOriginAllowed('https://koma.app', 'other.host', allowed)).toBe(true);
     expect(isOriginAllowed('https://evil.example', 'koma.app', allowed)).toBe(false);

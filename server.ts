@@ -109,7 +109,7 @@ async function main(): Promise<void> {
     });
   });
 
-  attachSocketHandlers(io, roomManager);
+  const socketHandlers = attachSocketHandlers(io, roomManager);
 
   const roomSweepTimer = setInterval(() => {
     roomManager.cleanupStaleRooms();
@@ -133,6 +133,7 @@ async function main(): Promise<void> {
     console.log(`[koma] Received ${signal}, shutting down...`);
     clearInterval(roomSweepTimer);
     clearInterval(shareSweepTimer);
+    socketHandlers.clearTimers();
 
     const forceTimer = setTimeout(() => {
       process.exit(1);
