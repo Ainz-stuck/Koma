@@ -96,7 +96,8 @@ describe('Shares API & ShareStore', () => {
     );
     expect(pngRes.status).toBe(200);
     expect(pngRes.headers.get('Content-Type')).toBe('image/png');
-    expect(pngRes.headers.get('Cache-Control')).toBe('public, max-age=86400');
+    expect(pngRes.headers.get('Cache-Control')).toBe('private, max-age=3600');
+    expect(pngRes.headers.get('X-Robots-Tag')).toBe('noindex, nofollow');
     const pngBody = Buffer.from(await pngRes.arrayBuffer());
     expect(pngBody.equals(VALID_PNG_BYTES)).toBe(true);
 

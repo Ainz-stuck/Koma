@@ -1462,6 +1462,9 @@ export async function exportLiveStripWebm(
   });
 
   const stream = canvas.captureStream(12);
+  const stopTracks = () => {
+    for (const track of stream.getTracks()) track.stop();
+  };
   const chunks: BlobPart[] = [];
   const recorder = new MediaRecorder(stream, {
     mimeType,
@@ -1472,9 +1475,12 @@ export async function exportLiveStripWebm(
     recorder.ondataavailable = (ev) => {
       if (ev.data && ev.data.size > 0) chunks.push(ev.data);
     };
-    recorder.onerror = () => resolve(null);
+    recorder.onerror = () => {
+      stopTracks();
+      resolve(null);
+    };
     recorder.onstop = () => {
-      for (const track of stream.getTracks()) track.stop();
+      stopTracks();
       resolve(chunks.length > 0 ? new Blob(chunks, { type: mimeType }) : null);
     };
   });
@@ -1484,17 +1490,21 @@ export async function exportLiveStripWebm(
   // Render 2 full 8-frame loops (~2.0s total) for smooth playback in video players
   const totalFrames = 16;
   const frameDelayMs = 125;
-  for (let i = 0; i < totalFrames; i++) {
-    await renderStripToCanvas(canvas, editor, shots, {
-      scale,
-      liveFrameIndex: i % 8,
-      selectedIndices,
-    });
-    await new Promise((r) => setTimeout(r, frameDelayMs));
-  }
-
-  if (recorder.state !== 'inactive') {
-    recorder.stop();
+  try {
+    for (let i = 0; i < totalFrames; i++) {
+      await renderStripToCanvas(canvas, editor, shots, {
+        scale,
+        liveFrameIndex: i % 8,
+        selectedIndices,
+      });
+      await new Promise((r) => setTimeout(r, frameDelayMs));
+    }
+  } finally {
+    if (recorder.state !== 'inactive') {
+      recorder.stop();
+    } else {
+      stopTracks();
+    }
   }
 
   return finished;

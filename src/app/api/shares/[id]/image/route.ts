@@ -41,8 +41,9 @@ export async function GET(
       status: 200,
       headers: {
         'Content-Type': asset.contentType,
-        'Cache-Control': 'public, max-age=86400',
+        'Cache-Control': 'private, max-age=3600',
         'X-Content-Type-Options': 'nosniff',
+        'X-Robots-Tag': 'noindex, nofollow',
       },
     });
   } catch {

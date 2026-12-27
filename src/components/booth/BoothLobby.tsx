@@ -609,15 +609,17 @@ export function BoothLobby({
                 )}
               </div>
 
-              <a
-                href={`/room/${roomCode}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-full border border-accent/25 bg-accent/10 px-3.5 py-2 text-xs font-medium whitespace-nowrap text-accent-fg transition-[transform,background-color] duration-300 ease-spring hover:bg-accent/15 active:scale-[0.98]"
-              >
-                <ArrowSquareOut size={15} weight="light" />
-                <span>Test Duo in 2nd Tab</span>
-              </a>
+              {process.env.NODE_ENV !== 'production' && (
+                <a
+                  href={`/room/${roomCode}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-accent/25 bg-accent/10 px-3.5 py-2 text-xs font-medium whitespace-nowrap text-accent-fg transition-[transform,background-color] duration-300 ease-spring hover:bg-accent/15 active:scale-[0.98]"
+                >
+                  <ArrowSquareOut size={15} weight="light" />
+                  <span>Test Duo in 2nd Tab</span>
+                </a>
+              )}
             </div>
 
             {/* Partner presence + Swap Seats + Mic */}

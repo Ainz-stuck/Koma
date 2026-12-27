@@ -15,8 +15,7 @@ export function RecentFilmRoll() {
     listStrips()
       .then((strips) => {
         if (!active) return;
-        const sorted = [...strips].sort((a, b) => b.createdAt - a.createdAt);
-        setRecentStrips(sorted.slice(0, 4));
+        setRecentStrips(strips.slice(0, 4));
       })
       .catch(() => {
         // IndexedDB unavailable (private mode or SSR fallback): keep section hidden

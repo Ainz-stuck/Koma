@@ -863,21 +863,61 @@ export function useDuoRoom(): UseDuoRoomReturn {
       dataUrl: string,
       liveFrames?: string[]
     ): Promise<boolean> => {
-      const socket = socketRef.current;
-      const code = activeCodeRef.current;
-      if (!socket || !code) return false;
+      const targetCode = activeCodeRef.current;
+      if (!targetCode) return false;
 
-      return new Promise((resolve) => {
-        const timer = window.setTimeout(() => resolve(false), 12_000);
-        socket.emit(
-          'capture:frame',
-          { code, shotIndex, dataUrl, liveFrames },
-          (ack?: { ok?: boolean }) => {
-            window.clearTimeout(timer);
-            resolve(Boolean(ack?.ok));
+      const NON_RETRYABLE = new Set([
+        'INVALID_FRAME',
+        'INVALID_LIVE_FRAMES',
+        'FRAME_TOO_LARGE',
+        'FRAME_REJECTED',
+      ]);
+
+      for (let attempt = 0; attempt < 3; attempt++) {
+        if (unmountedRef.current || activeCodeRef.current !== targetCode) {
+          return false;
+        }
+        const socket = socketRef.current;
+        if (!socket) return false;
+
+        if (!socket.connected) {
+          const reconnected = await waitForSocketConnect(socket, 4000);
+          if (
+            !reconnected ||
+            unmountedRef.current ||
+            socketRef.current !== socket ||
+            activeCodeRef.current !== targetCode
+          ) {
+            continue;
+          }
+        }
+
+        const result = await new Promise<{ ok: boolean; error?: string }>(
+          (resolve) => {
+            const timer = window.setTimeout(
+              () => resolve({ ok: false, error: 'TIMEOUT' }),
+              12_000
+            );
+            socket.emit(
+              'capture:frame',
+              { code: targetCode, shotIndex, dataUrl, liveFrames },
+              (ack?: { ok?: boolean; error?: string }) => {
+                window.clearTimeout(timer);
+                resolve({ ok: Boolean(ack?.ok), error: ack?.error });
+              }
+            );
           }
         );
-      });
+
+        if (result.ok) return true;
+        if (result.error && NON_RETRYABLE.has(result.error)) return false;
+
+        if (attempt < 2) {
+          await new Promise((r) => window.setTimeout(r, 600 * (attempt + 1)));
+        }
+      }
+
+      return false;
     },
     []
   );

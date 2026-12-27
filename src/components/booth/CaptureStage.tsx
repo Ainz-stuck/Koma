@@ -162,6 +162,8 @@ function UploadStage({
   const [uploads, setUploads] = useState<Array<{ id: string; dataUrl: string }>>(
     []
   );
+  const uploadsCountRef = useRef(0);
+  uploadsCountRef.current = uploads.length;
   const [dragging, setDragging] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -169,32 +171,59 @@ function UploadStage({
   const requiredCount = getRequiredShotCount(settings.layout);
 
   const ingestFiles = useCallback(async (fileList: FileList | File[]) => {
+    const remaining = Math.max(0, 6 - uploadsCountRef.current);
+    if (remaining === 0) {
+      setUploadError('You already have 6 photos loaded. Remove one to add another.');
+      return;
+    }
+
     const files = Array.from(fileList).filter((f) =>
       f.type.startsWith('image/')
     );
     if (files.length === 0) {
-      setUploadError('Please pick image files (JPG, PNG, WebP, or HEIC).');
+      setUploadError('Please pick image files (JPG, PNG, or WebP).');
       return;
     }
+
+    const selected = files.slice(0, remaining);
+    const trimmedCount = files.length - selected.length;
 
     setUploadError(null);
     setProcessing(true);
     try {
       const converted: Array<{ id: string; dataUrl: string }> = [];
-      for (const file of files.slice(0, 6)) {
-        const dataUrl = await fileToResizedJpegDataUrl(file);
-        converted.push({
-          id: `upload-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-          dataUrl,
-        });
+      let failedCount = 0;
+      let firstFailure = '';
+
+      for (const file of selected) {
+        try {
+          const dataUrl = await fileToResizedJpegDataUrl(file);
+          converted.push({
+            id: `upload-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+            dataUrl,
+          });
+        } catch (err) {
+          failedCount += 1;
+          if (!firstFailure) {
+            firstFailure =
+              err instanceof Error ? err.message : 'Unsupported image format';
+          }
+        }
       }
-      setUploads((prev) => [...prev, ...converted].slice(0, 6));
-    } catch (err) {
-      setUploadError(
-        err instanceof Error
-          ? err.message
-          : 'One or more images could not be decoded.'
-      );
+
+      if (converted.length > 0) {
+        setUploads((prev) => [...prev, ...converted].slice(0, 6));
+      }
+
+      if (failedCount > 0) {
+        setUploadError(
+          `Skipped ${failedCount} photo${failedCount === 1 ? '' : 's'} (${firstFailure}). Use JPG, PNG, or WebP under 20 MB.`
+        );
+      } else if (trimmedCount > 0) {
+        setUploadError(
+          `Loaded ${converted.length} photo${converted.length === 1 ? '' : 's'} (6-photo maximum reached).`
+        );
+      }
     } finally {
       setProcessing(false);
     }

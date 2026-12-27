@@ -784,4 +784,26 @@ describe('RoomManager', () => {
     });
     expect(expanded?.selectedIndices).toEqual([2, 0, 1, 3]);
   });
+
+  it('disarms lobby ready flags when a partner swaps seats or changes shoot settings', () => {
+    const rm = new RoomManager();
+    const room = rm.createRoom('host', 'Host');
+    rm.joinRoom(room.code, 'guest', 'Guest');
+
+    rm.setReady(room.code, 'host', true);
+    expect(rm.getRoom(room.code)?.participants[0].ready).toBe(true);
+
+    // Changing layout disarms ready so partner must reconfirm
+    rm.updateSettings(room.code, { layout: 'polaroid-1x1' });
+    expect(rm.getRoom(room.code)?.participants.every((p) => !p.ready)).toBe(true);
+
+    // Non-shoot setting (posePrompts) keeps ready armed
+    rm.setReady(room.code, 'host', true);
+    rm.updateSettings(room.code, { posePrompts: false });
+    expect(rm.getRoom(room.code)?.participants[0].ready).toBe(true);
+
+    // Swapping seats in lobby also disarms ready
+    rm.swapSeats(room.code);
+    expect(rm.getRoom(room.code)?.participants.every((p) => !p.ready)).toBe(true);
+  });
 });

@@ -44,6 +44,7 @@ export default function GalleryPage() {
   const [loading, setLoading] = useState(true);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string>('');
 
   useEffect(() => {
@@ -102,10 +103,19 @@ export default function GalleryPage() {
 
   const handleDelete = async (id: string) => {
     const target = strips.find((item) => item.id === id);
-    await deleteStrip(id);
-    setStrips((prev) => prev.filter((item) => item.id !== id));
-    setConfirmDeleteId(null);
-    setStatusMessage(`Deleted ${target?.editor.title || 'photo strip'} from Film Roll.`);
+    setDeleteError(null);
+    try {
+      await deleteStrip(id);
+      setStrips((prev) => prev.filter((item) => item.id !== id));
+      setConfirmDeleteId(null);
+      setStatusMessage(
+        `Deleted ${target?.editor.title || 'photo strip'} from Film Roll.`
+      );
+    } catch {
+      const msg = 'Could not delete strip from browser storage. Please try again.';
+      setDeleteError(msg);
+      setStatusMessage(msg);
+    }
   };
 
   return (
@@ -152,6 +162,12 @@ export default function GalleryPage() {
           </div>
         </header>
       </Reveal>
+
+      {deleteError && (
+        <p className="mt-4 font-mono text-xs text-accent-fg" role="alert">
+          {deleteError}
+        </p>
+      )}
 
       {/* Content */}
       {loading ? (

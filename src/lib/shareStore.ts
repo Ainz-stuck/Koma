@@ -373,7 +373,7 @@ export async function getShareAsset(
 
   const filePath = resolveShareFile(id, format);
   try {
-    const buffer = await fs.readFile(filePath);
+    const buffer = await fs.readFile(/*turbopackIgnore: true*/ filePath);
     return {
       buffer,
       contentType: format === 'gif' ? 'image/gif' : 'image/png',
@@ -394,7 +394,7 @@ export async function cleanupExpiredShares(
   return withShareWriteLock(async () => {
     let entries: string[];
     try {
-      entries = await fs.readdir(dir);
+      entries = await fs.readdir(/*turbopackIgnore: true*/ dir);
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
         return 0;

@@ -725,6 +725,9 @@ export class RoomManager {
 
     for (const p of entry.state.participants) {
       p.seat = p.seat === 0 ? 1 : 0;
+      if (entry.state.phase === 'lobby') {
+        p.ready = false;
+      }
     }
     entry.state.updatedAt = this.now();
     return entry.state;
@@ -739,7 +742,24 @@ export class RoomManager {
 
     const sanitized = sanitizeBoothSettingsPatch(patch);
     const { state } = entry;
-    state.settings = { ...state.settings, ...sanitized };
+    const prev = state.settings;
+    const shootSettingsChanged =
+      (sanitized.layout !== undefined && sanitized.layout !== prev.layout) ||
+      (sanitized.captureMode !== undefined &&
+        sanitized.captureMode !== prev.captureMode) ||
+      (sanitized.countdownSec !== undefined &&
+        sanitized.countdownSec !== prev.countdownSec) ||
+      (sanitized.splitScene !== undefined &&
+        sanitized.splitScene !== prev.splitScene) ||
+      (sanitized.useAiBg !== undefined && sanitized.useAiBg !== prev.useAiBg);
+
+    state.settings = { ...prev, ...sanitized };
+
+    if (state.phase === 'lobby' && shootSettingsChanged) {
+      for (const p of state.participants) {
+        p.ready = false;
+      }
+    }
 
     if (sanitized.layout !== undefined) {
       state.editor = { ...state.editor, layout: sanitized.layout };
