@@ -32,6 +32,7 @@ export function ShareViewerClient({
   );
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [downloading, setDownloading] = useState<'png' | 'gif' | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string>('');
 
@@ -69,7 +70,13 @@ export function ShareViewerClient({
     }
   };
 
-  const handleDownloadAsset = async (url: string, filename: string) => {
+  const handleDownloadAsset = async (
+    kind: 'png' | 'gif',
+    url: string,
+    filename: string
+  ) => {
+    if (downloading) return;
+    setDownloading(kind);
     setDownloadError(null);
     try {
       const res = await fetch(url);
@@ -94,6 +101,8 @@ export function ShareViewerClient({
       setStatusMessage(`Downloaded ${filename}.`);
     } catch {
       setDownloadError('Download failed. Check your connection and try again.');
+    } finally {
+      setDownloading(null);
     }
   };
 
@@ -239,22 +248,24 @@ export function ShareViewerClient({
               <IslandButton
                 variant="ink"
                 size="md"
+                disabled={downloading !== null}
                 className="w-full justify-between"
                 leadingIcon={
                   <DownloadSimple weight="light" className="h-4 w-4" aria-hidden="true" />
                 }
                 icon={<ArrowUpRight weight="light" className="h-3.5 w-3.5" aria-hidden="true" />}
                 onClick={() =>
-                  handleDownloadAsset(share.imageUrl, `koma-${share.id}.png`)
+                  handleDownloadAsset('png', share.imageUrl, `koma-${share.id}.png`)
                 }
               >
-                Download HD PNG
+                {downloading === 'png' ? 'Downloading PNG…' : 'Download HD PNG'}
               </IslandButton>
 
               {share.hasGif && share.gifUrl && (
                 <IslandButton
                   variant="coral"
                   size="md"
+                  disabled={downloading !== null}
                   className="w-full justify-between"
                   leadingIcon={<Sparkle weight="light" className="h-4 w-4" aria-hidden="true" />}
                   icon={
@@ -262,12 +273,15 @@ export function ShareViewerClient({
                   }
                   onClick={() =>
                     handleDownloadAsset(
+                      'gif',
                       share.gifUrl as string,
                       `koma-${share.id}-live.gif`
                     )
                   }
                 >
-                  Download Live GIF
+                  {downloading === 'gif'
+                    ? 'Downloading GIF…'
+                    : 'Download Live GIF'}
                 </IslandButton>
               )}
 

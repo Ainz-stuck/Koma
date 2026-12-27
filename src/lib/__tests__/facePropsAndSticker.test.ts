@@ -9,6 +9,7 @@ import {
 } from '@/lib/faceProps';
 import {
   MAX_CUSTOM_STICKER_CHARS,
+  MAX_CUSTOM_STICKER_FILE_BYTES,
   prepareCustomSticker,
 } from '@/lib/customSticker';
 
@@ -141,17 +142,12 @@ describe('faceProps geometry & painters', () => {
 
 describe('prepareCustomSticker', () => {
   const originalDocument = globalThis.document;
-  const originalFileReader = globalThis.FileReader;
   const originalImage = globalThis.Image;
 
   afterEach(() => {
     vi.restoreAllMocks();
     Object.defineProperty(globalThis, 'document', {
       value: originalDocument,
-      configurable: true,
-    });
-    Object.defineProperty(globalThis, 'FileReader', {
-      value: originalFileReader,
       configurable: true,
     });
     Object.defineProperty(globalThis, 'Image', {
@@ -167,6 +163,12 @@ describe('prepareCustomSticker', () => {
   }) {
     const ctx = createMockCtx();
     const createdCanvases: Array<{ width: number; height: number }> = [];
+    const createObjectURL = vi
+      .spyOn(URL, 'createObjectURL')
+      .mockReturnValue('blob:koma-sticker-test');
+    const revokeObjectURL = vi
+      .spyOn(URL, 'revokeObjectURL')
+      .mockImplementation(() => {});
 
     Object.defineProperty(globalThis, 'document', {
       configurable: true,
@@ -195,16 +197,6 @@ describe('prepareCustomSticker', () => {
       },
     });
 
-    class MockFileReader {
-      result: string | null = null;
-      onload: (() => void) | null = null;
-      onerror: (() => void) | null = null;
-      readAsDataURL() {
-        this.result = 'data:image/png;base64,iVBORw0KGgo=';
-        this.onload?.();
-      }
-    }
-
     class MockImage {
       naturalWidth = opts.naturalWidth;
       naturalHeight = opts.naturalHeight;
@@ -215,24 +207,36 @@ describe('prepareCustomSticker', () => {
       }
     }
 
-    Object.defineProperty(globalThis, 'FileReader', {
-      value: MockFileReader,
-      configurable: true,
-    });
     Object.defineProperty(globalThis, 'Image', {
       value: MockImage,
       configurable: true,
     });
 
-    return { createdCanvases };
+    return { createdCanvases, createObjectURL, revokeObjectURL };
   }
 
-  it('rejects non-image files cleanly', async () => {
-    stubBrowserCanvas({ naturalWidth: 100, naturalHeight: 100 });
-    const textFile = { type: 'text/plain' } as File;
+  it('rejects non-image and oversized (>20 MB) files cleanly and revokes object URLs', async () => {
+    const { createObjectURL, revokeObjectURL } = stubBrowserCanvas({
+      naturalWidth: 100,
+      naturalHeight: 100,
+    });
+    const textFile = { type: 'text/plain', size: 128 } as File;
     await expect(prepareCustomSticker(textFile, 'original')).rejects.toThrow(
       /image file/i
     );
+
+    const hugeFile = {
+      type: 'image/png',
+      size: MAX_CUSTOM_STICKER_FILE_BYTES + 1,
+    } as File;
+    await expect(prepareCustomSticker(hugeFile, 'original')).rejects.toThrow(
+      /20 MB/i
+    );
+    expect(createObjectURL).not.toHaveBeenCalled();
+
+    await prepareCustomSticker({ type: 'image/png', size: 1024 } as File, 'original');
+    expect(createObjectURL).toHaveBeenCalledTimes(1);
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:koma-sticker-test');
   });
 
   it('clamps extreme tiny aspect ratios (5x1 and 1x5) inside server [0.25, 4] bounds', async () => {

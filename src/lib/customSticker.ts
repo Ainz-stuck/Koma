@@ -3,6 +3,7 @@ import { computeCoverCrop, drawRoundedRectPath } from '@/lib/camera';
 export type CustomStickerShape = 'original' | 'circle' | 'polaroid';
 
 export const MAX_CUSTOM_STICKER_CHARS = 155_000;
+export const MAX_CUSTOM_STICKER_FILE_BYTES = 20 * 1024 * 1024;
 
 export interface PreparedCustomSticker {
   dataUrl: string;
@@ -16,23 +17,6 @@ const POLAROID_HEIGHT = 256;
 
 const MIN_ASPECT = 0.25;
 const MAX_ASPECT = 4;
-
-function readFileAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string' && reader.result.length > 0) {
-        resolve(reader.result);
-      } else {
-        reject(new Error('Could not read the selected image file.'));
-      }
-    };
-    reader.onerror = () => {
-      reject(new Error('Failed to read the selected image file.'));
-    };
-    reader.readAsDataURL(file);
-  });
-}
 
 function loadImageElement(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -268,9 +252,17 @@ export async function prepareCustomSticker(
   if (!file || typeof file.type !== 'string' || !file.type.startsWith('image/')) {
     throw new Error('Please choose an image file (PNG, JPG, WebP, or GIF).');
   }
+  if (typeof file.size === 'number' && file.size > MAX_CUSTOM_STICKER_FILE_BYTES) {
+    throw new Error('Sticker image must be 20 MB or smaller.');
+  }
 
-  const rawDataUrl = await readFileAsDataUrl(file);
-  const img = await loadImageElement(rawDataUrl);
+  const objectUrl = URL.createObjectURL(file);
+  let img: HTMLImageElement;
+  try {
+    img = await loadImageElement(objectUrl);
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
 
   // Try full target resolution first, stepping down cleanly if PNG fallback exceeds budget
   const scaleSteps = [1, 0.8, 0.64];

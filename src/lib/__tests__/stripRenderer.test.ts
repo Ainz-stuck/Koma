@@ -5,6 +5,7 @@ import {
   getFrameThemeById,
 } from '@/lib/presets';
 import {
+  exportLiveStripWebm,
   getActiveShots,
   getLayoutSpec,
   getLockscreenGeometry,
@@ -551,6 +552,124 @@ describe('resolveCaptionFontFamily', () => {
         [makeShot(0)]
       );
       expect(offline.fillText).toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe('exportLiveStripWebm stream cleanup', () => {
+  it('stops captureStream tracks and recorder when MediaRecorder errors or rendering throws mid-loop', async () => {
+    const stopTrack = vi.fn();
+    let renderCount = 0;
+    const mockCtx = {
+      save: vi.fn(),
+      restore: vi.fn(),
+      setTransform: vi.fn(),
+      fillRect: vi.fn(() => {
+        renderCount += 1;
+        // Throw on second render pass inside the recording loop
+        if (renderCount > 10) {
+          throw new Error('simulated canvas failure');
+        }
+      }),
+      strokeRect: vi.fn(),
+      beginPath: vi.fn(),
+      closePath: vi.fn(),
+      rect: vi.fn(),
+      clip: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      quadraticCurveTo: vi.fn(),
+      bezierCurveTo: vi.fn(),
+      arc: vi.fn(),
+      arcTo: vi.fn(),
+      ellipse: vi.fn(),
+      fill: vi.fn(),
+      stroke: vi.fn(),
+      translate: vi.fn(),
+      rotate: vi.fn(),
+      setLineDash: vi.fn(),
+      drawImage: vi.fn(),
+      createPattern: vi.fn(() => null),
+      createLinearGradient: vi.fn(() => ({ addColorStop: vi.fn() })),
+      createRadialGradient: vi.fn(() => ({ addColorStop: vi.fn() })),
+      measureText: vi.fn(() => ({ width: 40 })),
+      fillText: vi.fn(),
+    } as unknown as CanvasRenderingContext2D;
+
+    let stopCalls = 0;
+    let triggerRecorderError = false;
+    class MockMediaRecorder {
+      static isTypeSupported = () => true;
+      state: 'inactive' | 'recording' = 'inactive';
+      ondataavailable: ((ev: { data: Blob }) => void) | null = null;
+      onerror: (() => void) | null = null;
+      onstop: (() => void) | null = null;
+      start() {
+        this.state = 'recording';
+        if (triggerRecorderError) {
+          this.state = 'inactive';
+          this.onerror?.();
+        }
+      }
+      stop() {
+        stopCalls += 1;
+        this.state = 'inactive';
+        this.onstop?.();
+      }
+    }
+
+    class MockImage {
+      naturalWidth = 640;
+      naturalHeight = 480;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      set src(_val: string) {
+        this.onload?.();
+      }
+    }
+
+    vi.stubGlobal('window', {});
+    vi.stubGlobal('Image', MockImage);
+    vi.stubGlobal('getComputedStyle', () => ({ getPropertyValue: () => '' }));
+    vi.stubGlobal('MediaRecorder', MockMediaRecorder);
+    vi.stubGlobal('document', {
+      documentElement: {},
+      createElement: () => ({
+        width: 0,
+        height: 0,
+        getContext: () => mockCtx,
+        captureStream: () => ({ getTracks: () => [{ stop: stopTrack }] }),
+      }),
+    });
+
+    const liveShot: CapturedShot = {
+      ...makeShot(0),
+      liveFrames: ['data:image/jpeg;base64,f0', 'data:image/jpeg;base64,f1'],
+    };
+
+    try {
+      // 1. Mid-loop render exception stops recorder and stream tracks via finally
+      await expect(
+        exportLiveStripWebm(
+          createDefaultEditorState({ layout: 'polaroid-1x1' }),
+          [liveShot]
+        )
+      ).rejects.toThrow('simulated canvas failure');
+      expect(stopCalls).toBe(1);
+      expect(stopTrack).toHaveBeenCalledTimes(1);
+
+      // 2. MediaRecorder onerror stops stream tracks and resolves null
+      renderCount = -1000;
+      triggerRecorderError = true;
+      stopTrack.mockClear();
+      const errBlob = await exportLiveStripWebm(
+        createDefaultEditorState({ layout: 'polaroid-1x1' }),
+        [liveShot]
+      );
+      expect(errBlob).toBeNull();
+      expect(stopTrack).toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();
     }

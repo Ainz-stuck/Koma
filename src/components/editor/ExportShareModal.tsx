@@ -107,6 +107,14 @@ export function ExportShareModal({
   const [statusMessage, setStatusMessage] = useState('');
   const modalRef = useRef<HTMLDivElement | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useFocusTrap(modalRef, open, {
     onEscape: onClose,
@@ -233,16 +241,18 @@ export function ExportShareModal({
         return;
       }
 
+      if (!mountedRef.current) return;
       downloadBlob(blob, filename);
       playPhotoDrop();
       setDoneKinds((prev) => ({ ...prev, [kind]: true }));
       setStatusMessage(`Downloaded ${filename}.`);
     } catch (err) {
+      if (!mountedRef.current) return;
       setExportError(
         err instanceof Error ? err.message : 'Export failed. Please try again.'
       );
     } finally {
-      setBusyKind(null);
+      if (mountedRef.current) setBusyKind(null);
     }
   };
 
@@ -314,6 +324,7 @@ export function ExportShareModal({
         color: { dark: '#111113', light: '#FFFFFF' },
       });
 
+      if (!mountedRef.current) return;
       setShareResult({
         id: data.id,
         url: relUrl,
@@ -324,11 +335,12 @@ export function ExportShareModal({
       setStatusMessage('Share link and QR code are ready.');
       playPhotoDrop();
     } catch (err) {
+      if (!mountedRef.current) return;
       setShareError(
         err instanceof Error ? err.message : 'Unable to generate share link.'
       );
     } finally {
-      setSharing(false);
+      if (mountedRef.current) setSharing(false);
     }
   };
 
@@ -672,9 +684,9 @@ export function ExportShareModal({
                       type="button"
                       disabled={sharing}
                       onClick={handleCreateShareLink}
-                      className="text-xs font-medium text-muted underline-offset-4 transition-colors duration-300 ease-spring hover:text-ink hover:underline"
+                      className="text-xs font-medium text-muted underline-offset-4 transition-colors duration-300 ease-spring hover:text-ink hover:underline disabled:cursor-not-allowed disabled:opacity-45"
                     >
-                      Regenerate
+                      {sharing ? 'Regenerating…' : 'Regenerate'}
                     </button>
                   </div>
                 </div>

@@ -25,6 +25,7 @@ import {
 } from '@phosphor-icons/react';
 import {
   MAX_CUSTOM_STICKERS,
+  MAX_STICKERS,
   type CaptionFontId,
   type EditorPatch,
   type EditorState,
@@ -229,7 +230,6 @@ export function StripEditorDock({
     null
   );
   const customStickerInputRef = useRef<HTMLInputElement | null>(null);
-  const sliderEmitRef = useRef(0);
   const sliderSnapshotPushedRef = useRef(false);
 
   const customStickerCount = useMemo(
@@ -237,6 +237,7 @@ export function StripEditorDock({
     [editor.stickers]
   );
   const reachedCustomStickerCap = customStickerCount >= MAX_CUSTOM_STICKERS;
+  const reachedTotalStickerCap = editor.stickers.length >= MAX_STICKERS;
 
   const filteredStickers = useMemo(() => {
     if (stickerCategory === 'all') return STICKERS;
@@ -247,6 +248,13 @@ export function StripEditorDock({
     editor.layout === 'newspaper-front' || editor.layout === 'magazine-cover';
 
   const handleAddSticker = (stickerId: string) => {
+    if (reachedTotalStickerCap) {
+      setStickerUploadError(
+        `Maximum of ${MAX_STICKERS} stickers reached on this strip. Remove one to add another.`
+      );
+      return;
+    }
+    setStickerUploadError(null);
     const newSticker: StickerInstance = {
       id: `stk_${nanoid(8)}`,
       stickerId,
@@ -266,6 +274,12 @@ export function StripEditorDock({
     e.target.value = '';
     if (!file) return;
 
+    if (reachedTotalStickerCap) {
+      setStickerUploadError(
+        `Maximum of ${MAX_STICKERS} stickers reached on this strip. Remove one to add another.`
+      );
+      return;
+    }
     if (reachedCustomStickerCap) {
       setStickerUploadError(
         `Maximum of ${MAX_CUSTOM_STICKERS} custom stickers reached. Remove one on the strip to add another.`
@@ -300,22 +314,18 @@ export function StripEditorDock({
     }
   };
 
-  const handleSliderStart = () => {
+  const handleSliderEnd = () => {
     sliderSnapshotPushedRef.current = false;
   };
 
   const handleSliderChange = (
     stickerId: string,
-    changes: Partial<Omit<StickerInstance, 'id'>>,
-    flush = false
+    changes: Partial<Omit<StickerInstance, 'id'>>
   ) => {
     if (!sliderSnapshotPushedRef.current) {
       pushUndoSnapshot(editor);
       sliderSnapshotPushedRef.current = true;
     }
-    const now = performance.now();
-    if (!flush && now - sliderEmitRef.current < 33) return;
-    sliderEmitRef.current = now;
     onPatch({ type: 'sticker-update', id: stickerId, changes });
   };
 
@@ -829,19 +839,14 @@ export function StripEditorDock({
                         max={2.4}
                         step={0.05}
                         value={selectedSticker.scale}
-                        onPointerDown={handleSliderStart}
                         onChange={(e) =>
                           handleSliderChange(selectedSticker.id, {
                             scale: Number(e.target.value),
                           })
                         }
-                        onPointerUp={(e) =>
-                          handleSliderChange(
-                            selectedSticker.id,
-                            { scale: Number(e.currentTarget.value) },
-                            true
-                          )
-                        }
+                        onPointerUp={handleSliderEnd}
+                        onPointerCancel={handleSliderEnd}
+                        onBlur={handleSliderEnd}
                         className="mt-1.5 w-full accent-accent"
                       />
                     </label>
@@ -853,19 +858,14 @@ export function StripEditorDock({
                         max={180}
                         step={1}
                         value={selectedSticker.rotation}
-                        onPointerDown={handleSliderStart}
                         onChange={(e) =>
                           handleSliderChange(selectedSticker.id, {
                             rotation: Number(e.target.value),
                           })
                         }
-                        onPointerUp={(e) =>
-                          handleSliderChange(
-                            selectedSticker.id,
-                            { rotation: Number(e.currentTarget.value) },
-                            true
-                          )
-                        }
+                        onPointerUp={handleSliderEnd}
+                        onPointerCancel={handleSliderEnd}
+                        onBlur={handleSliderEnd}
                         className="mt-1.5 w-full accent-accent"
                       />
                     </label>
@@ -1165,28 +1165,30 @@ export function StripEditorDock({
                 </div>
               )}
 
-              <div className="flex flex-col gap-1.5">
-                <label
-                  htmlFor="strip-title-input"
-                  className="font-mono text-[10px] font-medium tracking-[0.2em] text-ink uppercase"
-                >
-                  Strip Title
-                </label>
-                <input
-                  id="strip-title-input"
-                  type="text"
-                  maxLength={60}
-                  value={editor.title}
-                  placeholder="KOMA STUDIO"
-                  onChange={(e) =>
-                    commitPatch(
-                      { type: 'set-caption', title: e.target.value },
-                      false
-                    )
-                  }
-                  className="w-full rounded-xl border border-line-strong bg-surface px-3.5 py-2.5 text-sm font-medium text-ink transition-[border-color] duration-300 ease-spring placeholder:text-muted/70 focus:border-ink focus:outline-none"
-                />
-              </div>
+              {!isPressEdition && (
+                <div className="flex flex-col gap-1.5">
+                  <label
+                    htmlFor="strip-title-input"
+                    className="font-mono text-[10px] font-medium tracking-[0.2em] text-ink uppercase"
+                  >
+                    Strip Title
+                  </label>
+                  <input
+                    id="strip-title-input"
+                    type="text"
+                    maxLength={60}
+                    value={editor.title}
+                    placeholder="KOMA STUDIO"
+                    onChange={(e) =>
+                      commitPatch(
+                        { type: 'set-caption', title: e.target.value },
+                        false
+                      )
+                    }
+                    className="w-full rounded-xl border border-line-strong bg-surface px-3.5 py-2.5 text-sm font-medium text-ink transition-[border-color] duration-300 ease-spring placeholder:text-muted/70 focus:border-ink focus:outline-none"
+                  />
+                </div>
+              )}
 
               <div className="rounded-2xl border border-line bg-subtle p-4">
                 <div className="flex items-center justify-between">
@@ -1237,46 +1239,48 @@ export function StripEditorDock({
                 )}
               </div>
 
-              <div>
-                <label className="mb-2.5 block font-mono text-[10px] font-medium tracking-[0.2em] text-muted uppercase">
-                  Caption Typeface
-                </label>
-                <div className="grid grid-cols-3 gap-2">
-                  {CAPTION_FONTS.map((f) => {
-                    const active = editor.captionFont === f.id;
-                    return (
-                      <button
-                        key={f.id}
-                        type="button"
-                        onClick={() =>
-                          commitPatch({
-                            type: 'set-caption',
-                            captionFont: f.id,
-                          })
-                        }
-                        className={`flex flex-col items-center justify-center rounded-2xl border px-2 py-3 transition-[background-color,color,border-color,transform] duration-500 ease-spring active:scale-[0.97] ${
-                          active
-                            ? 'border-ink bg-ink text-canvas'
-                            : 'border-line bg-subtle text-ink hover:border-line-strong hover:bg-surface'
-                        }`}
-                      >
-                        <span
-                          className={`${f.sampleClass} text-sm leading-tight`}
-                        >
-                          Aa
-                        </span>
-                        <span
-                          className={`mt-1 text-[11px] ${
-                            active ? 'text-canvas/75' : 'text-muted'
+              {!isPressEdition && (
+                <div>
+                  <label className="mb-2.5 block font-mono text-[10px] font-medium tracking-[0.2em] text-muted uppercase">
+                    Caption Typeface
+                  </label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {CAPTION_FONTS.map((f) => {
+                      const active = editor.captionFont === f.id;
+                      return (
+                        <button
+                          key={f.id}
+                          type="button"
+                          onClick={() =>
+                            commitPatch({
+                              type: 'set-caption',
+                              captionFont: f.id,
+                            })
+                          }
+                          className={`flex flex-col items-center justify-center rounded-2xl border px-2 py-3 transition-[background-color,color,border-color,transform] duration-500 ease-spring active:scale-[0.97] ${
+                            active
+                              ? 'border-ink bg-ink text-canvas'
+                              : 'border-line bg-subtle text-ink hover:border-line-strong hover:bg-surface'
                           }`}
                         >
-                          {f.label}
-                        </span>
-                      </button>
-                    );
-                  })}
+                          <span
+                            className={`${f.sampleClass} text-sm leading-tight`}
+                          >
+                            Aa
+                          </span>
+                          <span
+                            className={`mt-1 text-[11px] ${
+                              active ? 'text-canvas/75' : 'text-muted'
+                            }`}
+                          >
+                            {f.label}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
+              )}
             </>
           )}
         </div>
