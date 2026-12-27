@@ -42,7 +42,7 @@ All environment variables are optional—copy `.env.example` to `.env.local` if 
 | Variable | Default | Purpose |
 |---|---|---|
 | `PORT` | `3000` | HTTP + Socket.io server port |
-| `HOSTNAME` | `0.0.0.0` | Server bind address |
+| `KOMA_HOST` | `0.0.0.0` | Server bind address (ignores container `HOSTNAME` env var) |
 | `KOMA_SHARES_DIR` | `./.koma-shares` | Disk directory for `/share/[id]` uploads (10 MB max, 7-day TTL cleanup) |
 | `KOMA_MAX_SHARES_BYTES` | `262144000` | Total disk byte cap for stored shares (~250 MB) |
 | `KOMA_MAX_ROOM_SHOT_BYTES` | `209715200` | Total in-memory Duo shot byte cap across all rooms (~200 MB) |

@@ -17,7 +17,8 @@ const MAX_SOCKETS_PER_IP = 20;
 
 async function main(): Promise<void> {
   const dev = process.env.NODE_ENV !== 'production';
-  const hostname = process.env.HOSTNAME || '0.0.0.0';
+  // Ignore Docker/Railway's OS HOSTNAME env var so the server always listens on 0.0.0.0:$PORT.
+  const hostname = process.env.KOMA_HOST || '0.0.0.0';
   const port = Number.parseInt(process.env.PORT || '3000', 10);
 
   const app = next({ dev, hostname, port });

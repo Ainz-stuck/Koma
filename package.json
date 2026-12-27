@@ -2,6 +2,9 @@
   "name": "koma-photobooth",
   "version": "1.0.0",
   "private": true,
+  "engines": {
+    "node": ">=22.0.0"
+  },
   "scripts": {
     "dev": "tsx watch server.ts",
     "build": "next build",
@@ -12,6 +15,7 @@
   "dependencies": {
     "@mediapipe/tasks-vision": "^0.10.18",
     "@phosphor-icons/react": "^2.1.10",
+    "cross-env": "^7.0.3",
     "gifenc": "^1.0.3",
     "idb": "^8.0.2",
     "nanoid": "^5.1.5",
@@ -20,7 +24,8 @@
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "socket.io": "^4.8.1",
-    "socket.io-client": "^4.8.1"
+    "socket.io-client": "^4.8.1",
+    "tsx": "^4.19.3"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.1.0",
@@ -28,9 +33,7 @@
     "@types/qrcode": "^1.5.5",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
-    "cross-env": "^7.0.3",
     "tailwindcss": "^4.1.0",
-    "tsx": "^4.19.3",
     "typescript": "^5.8.2",
     "vitest": "^5.1.2"
   }
