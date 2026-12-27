@@ -2,49 +2,18 @@ import { createServer } from 'node:http';
 import next from 'next';
 import { Server as SocketIOServer } from 'socket.io';
 import { RoomManager } from './src/server/roomManager';
-import { attachSocketHandlers } from './src/server/socketHandlers';
+import {
+  attachSocketHandlers,
+  getSocketClientIp,
+  isNewSocketSessionRequest,
+  isOriginAllowed,
+  normalizeAllowedOrigins,
+} from './src/server/socketHandlers';
 import { cleanupExpiredShares } from './src/lib/shareStore';
 
 const ROOM_SWEEP_INTERVAL_MS = 60 * 1000;
 const SHARE_SWEEP_INTERVAL_MS = 60 * 60 * 1000;
 const MAX_SOCKETS_PER_IP = 20;
-
-function isOriginAllowed(
-  originHeader: string | undefined,
-  hostHeader: string | undefined,
-  allowedOrigins: string[]
-): boolean {
-  // Non-browser or same-origin requests without an Origin header are allowed
-  if (!originHeader) return true;
-  if (allowedOrigins.length > 0) {
-    return allowedOrigins.includes(originHeader);
-  }
-  if (!hostHeader) return false;
-  try {
-    return new URL(originHeader).host.toLowerCase() === hostHeader.toLowerCase();
-  } catch {
-    return false;
-  }
-}
-
-function getSocketClientIp(
-  headers: Record<string, string | string[] | undefined>,
-  remoteAddress: string | undefined
-): string {
-  if (process.env.TRUST_PROXY === '1') {
-    const raw = headers['x-forwarded-for'];
-    const forwarded = Array.isArray(raw) ? raw[raw.length - 1] : raw;
-    if (forwarded) {
-      const parts = forwarded
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean);
-      const rightmost = parts[parts.length - 1];
-      if (rightmost) return rightmost;
-    }
-  }
-  return remoteAddress || 'unknown';
-}
 
 async function main(): Promise<void> {
   const dev = process.env.NODE_ENV !== 'production';
@@ -67,10 +36,7 @@ async function main(): Promise<void> {
     void upgradeHandler(req, socket, head);
   });
 
-  const allowedOrigins = (process.env.ALLOWED_ORIGIN ?? '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const allowedOrigins = normalizeAllowedOrigins(process.env.ALLOWED_ORIGIN);
   const socketsByIp = new Map<string, number>();
 
   const io = new SocketIOServer(httpServer, {
@@ -94,10 +60,12 @@ async function main(): Promise<void> {
         callback('Origin not allowed', false);
         return;
       }
-      const ip = getSocketClientIp(req.headers, req.socket.remoteAddress);
-      if ((socketsByIp.get(ip) ?? 0) >= MAX_SOCKETS_PER_IP) {
-        callback('Too many connections from this IP', false);
-        return;
+      if (isNewSocketSessionRequest(req.url)) {
+        const ip = getSocketClientIp(req.headers, req.socket.remoteAddress);
+        if ((socketsByIp.get(ip) ?? 0) >= MAX_SOCKETS_PER_IP) {
+          callback('Too many connections from this IP', false);
+          return;
+        }
       }
       callback(null, true);
     },

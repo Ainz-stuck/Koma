@@ -378,7 +378,7 @@ function DuoRoomInner() {
     } else if (audioEl.srcObject) {
       audioEl.srcObject = null;
     }
-  }, [playHiddenRemoteAudio, remoteStream]);
+  }, [playHiddenRemoteAudio, remoteStream, room?.phase]);
 
   // Clean up media stream and profile debounce on unmount
   useEffect(() => {
@@ -446,12 +446,20 @@ function DuoRoomInner() {
         <BezelCard
           variant="light"
           radius="2xl"
+          role="status"
+          aria-live="polite"
           className="w-full max-w-md"
           innerClassName="flex flex-col items-center gap-4 px-8 py-10 text-center"
         >
           <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-line bg-subtle">
             <KomaEmblem size={36} />
           </div>
+          <CircleNotch
+            size={20}
+            weight="light"
+            className="animate-spin text-accent-fg"
+            aria-hidden="true"
+          />
           <Eyebrow>Duo Booth Sync</Eyebrow>
           <p className="font-display text-2xl font-semibold tracking-tight text-ink">
             {rawCode.toLowerCase() === 'new'
@@ -581,11 +589,12 @@ function DuoRoomInner() {
     );
   }
 
-  // ── PHASE: SELECTING (6-Pick-4 Contact Sheet) ───────────────────────────────
-  if (room.phase === 'selecting') {
-    return (
-      <>
-        <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />
+  // ── PHASE: SELECTING & EDITING (shared hidden <audio> never unmounts between phases) ──
+  return (
+    <div>
+      <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />
+
+      {room.phase === 'selecting' ? (
         <ShotSelector
           shots={room.shots}
           selectedIndices={room.selectedIndices}
@@ -596,82 +605,78 @@ function DuoRoomInner() {
           onConfirm={confirmSelection}
           onRetake={() => setPhase('lobby')}
         />
-      </>
-    );
-  }
+      ) : (
+        <>
+          {/* Compact centered Duo co-editing status bar */}
+          <div className="relative z-10 -mb-16 px-4 pt-24 sm:px-6">
+            <div className="mx-auto flex max-w-6xl justify-center">
+              <BezelCard
+                variant="cream"
+                radius="xl"
+                className="w-full max-w-2xl"
+                innerClassName="flex flex-wrap items-center justify-between gap-2.5 px-4 py-2 text-xs"
+              >
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className="rounded-full border border-line bg-surface px-3 py-0.5 font-mono font-semibold tracking-[0.22em] text-ink">
+                    {room.code}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 text-muted">
+                    <span
+                      className={`h-2 w-2 rounded-full ${
+                        partner?.connected ? 'bg-emerald-500' : 'bg-amber-500'
+                      }`}
+                    />
+                    <span>
+                      {partner?.connected
+                        ? `Co-editing live with ${partner.name}${partner.city ? ` · ${partner.city}` : ''}`
+                        : 'Partner disconnected. Changes still save locally'}
+                    </span>
+                  </span>
+                </div>
 
-  // ── PHASE: EDITING (Live Collaborative StripEditor) ─────────────────────────
-  return (
-    <div>
-      <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />
-      {/* Compact centered Duo co-editing status bar */}
-      <div className="relative z-10 -mb-16 px-4 pt-24 sm:px-6">
-        <div className="mx-auto flex max-w-6xl justify-center">
-          <BezelCard
-            variant="cream"
-            radius="xl"
-            className="w-full max-w-2xl"
-            innerClassName="flex flex-wrap items-center justify-between gap-2.5 px-4 py-2 text-xs"
-          >
-            <div className="flex flex-wrap items-center gap-2.5">
-              <span className="rounded-full border border-line bg-surface px-3 py-0.5 font-mono font-semibold tracking-[0.22em] text-ink">
-                {room.code}
-              </span>
-              <span className="inline-flex items-center gap-1.5 text-muted">
-                <span
-                  className={`h-2 w-2 rounded-full ${
-                    partner?.connected ? 'bg-emerald-500' : 'bg-amber-500'
+                <button
+                  type="button"
+                  onClick={toggleMic}
+                  aria-pressed={micEnabled}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-medium whitespace-nowrap transition-[transform,background-color,color] duration-300 ease-spring active:scale-[0.98] ${
+                    micEnabled
+                      ? 'border-ink bg-ink text-canvas'
+                      : 'border-line-strong bg-surface text-muted hover:bg-subtle hover:text-ink'
                   }`}
-                />
-                <span>
-                  {partner?.connected
-                    ? `Co-editing live with ${partner.name}${partner.city ? ` · ${partner.city}` : ''}`
-                    : 'Partner disconnected. Changes still save locally'}
-                </span>
-              </span>
+                >
+                  {micEnabled ? (
+                    <Microphone
+                      size={13}
+                      weight="light"
+                      className="text-[#F25C4B] dark:text-accent"
+                    />
+                  ) : (
+                    <MicrophoneSlash size={13} weight="light" />
+                  )}
+                  <span>{micEnabled ? 'Mic On' : 'Mic Off'}</span>
+                </button>
+              </BezelCard>
             </div>
+          </div>
 
-            <button
-              type="button"
-              onClick={toggleMic}
-              aria-pressed={micEnabled}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-medium whitespace-nowrap transition-[transform,background-color,color] duration-300 ease-spring active:scale-[0.98] ${
-                micEnabled
-                  ? 'border-ink bg-ink text-canvas'
-                  : 'border-line-strong bg-surface text-muted hover:bg-subtle hover:text-ink'
-              }`}
-            >
-              {micEnabled ? (
-                <Microphone
-                  size={13}
-                  weight="light"
-                  className="text-[#F25C4B] dark:text-accent"
-                />
-              ) : (
-                <MicrophoneSlash size={13} weight="light" />
-              )}
-              <span>{micEnabled ? 'Mic On' : 'Mic Off'}</span>
-            </button>
-          </BezelCard>
-        </div>
-      </div>
-
-      <StripEditor
-        editor={room.editor}
-        shots={room.shots}
-        selectedIndices={room.selectedIndices}
-        mode="duo"
-        boothStyle={room.settings.style}
-        partnerCursor={partnerCursor}
-        onPatch={sendEditorPatch}
-        onCursorMove={sendCursor}
-        onRetake={() => setPhase('lobby')}
-        onBackToSelect={
-          room.shots.length > requiredCount
-            ? () => setPhase('selecting')
-            : undefined
-        }
-      />
+          <StripEditor
+            editor={room.editor}
+            shots={room.shots}
+            selectedIndices={room.selectedIndices}
+            mode="duo"
+            boothStyle={room.settings.style}
+            partnerCursor={partnerCursor}
+            onPatch={sendEditorPatch}
+            onCursorMove={sendCursor}
+            onRetake={() => setPhase('lobby')}
+            onBackToSelect={
+              room.shots.length > requiredCount
+                ? () => setPhase('selecting')
+                : undefined
+            }
+          />
+        </>
+      )}
     </div>
   );
 }

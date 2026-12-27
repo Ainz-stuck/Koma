@@ -457,12 +457,16 @@ describe('Shares API & ShareStore', () => {
     );
     expect(expiredImg.status).toBe(404);
 
-    // Corrupt JSON returns 404 instead of 500
+    // Corrupt JSON returns 404 instead of 500 and is reaped by cleanupExpiredShares once expired
     await fs.writeFile(metaPath, '{corrupt-json', 'utf8');
     const corruptMeta = await getShareMetaRoute(
       new Request(`http://localhost:3000/api/shares/${id}`),
       { params: Promise.resolve({ id }) }
     );
     expect(corruptMeta.status).toBe(404);
+
+    const oldDate = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000);
+    await fs.utimes(metaPath, oldDate, oldDate);
+    expect(await cleanupExpiredShares()).toBe(1);
   });
 });

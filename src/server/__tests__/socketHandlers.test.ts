@@ -4,7 +4,13 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { Server as SocketIOServer } from 'socket.io';
 import { io as createClient, type Socket as ClientSocket } from 'socket.io-client';
 import { RoomManager } from '@/server/roomManager';
-import { attachSocketHandlers } from '@/server/socketHandlers';
+import {
+  attachSocketHandlers,
+  getSocketClientIp,
+  isNewSocketSessionRequest,
+  isOriginAllowed,
+  normalizeAllowedOrigins,
+} from '@/server/socketHandlers';
 import type { PartnerCursor, RoomState } from '@/types/booth';
 
 interface TestHarness {
@@ -508,5 +514,28 @@ describe('attachSocketHandlers', () => {
       }
     }
     expect(hitLimit).toBe(true);
+  });
+
+  it('validates Socket.IO origins, trailing slashes, client IPs, and sid upgrade requests', () => {
+    const allowed = normalizeAllowedOrigins('https://koma.app/, https://duo.koma.app/// ');
+    expect(allowed).toEqual(['https://koma.app', 'https://duo.koma.app']);
+
+    expect(isOriginAllowed('https://koma.app', 'other.host', allowed)).toBe(true);
+    expect(isOriginAllowed('https://evil.example', 'koma.app', allowed)).toBe(false);
+    expect(isOriginAllowed('https://koma.app', 'koma.app', [])).toBe(true);
+    expect(isOriginAllowed('https://evil.example', 'koma.app', [])).toBe(false);
+    expect(isOriginAllowed(undefined, 'koma.app', [])).toBe(true);
+
+    expect(
+      getSocketClientIp({ 'x-forwarded-for': '1.2.3.4, 5.6.7.8' }, '127.0.0.1', false)
+    ).toBe('127.0.0.1');
+    expect(
+      getSocketClientIp({ 'x-forwarded-for': '1.2.3.4, 5.6.7.8' }, '127.0.0.1', true)
+    ).toBe('5.6.7.8');
+
+    expect(isNewSocketSessionRequest('/socket.io/?EIO=4&transport=polling')).toBe(true);
+    expect(
+      isNewSocketSessionRequest('/socket.io/?EIO=4&transport=websocket&sid=abc123')
+    ).toBe(false);
   });
 });

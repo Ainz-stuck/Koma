@@ -34,6 +34,63 @@ export interface AttachSocketHandlersOptions {
   shootGraceMs?: number;
 }
 
+export function normalizeAllowedOrigins(raw: string | undefined): string[] {
+  return (raw ?? '')
+    .split(',')
+    .map((s) => s.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+}
+
+export function isOriginAllowed(
+  originHeader: string | undefined,
+  hostHeader: string | undefined,
+  allowedOrigins: string[]
+): boolean {
+  // Non-browser or same-origin requests without an Origin header are allowed
+  if (!originHeader) return true;
+  const normalizedOrigin = originHeader.trim().replace(/\/+$/, '');
+  if (allowedOrigins.length > 0) {
+    return allowedOrigins.includes(normalizedOrigin);
+  }
+  if (!hostHeader) return false;
+  try {
+    return new URL(normalizedOrigin).host.toLowerCase() === hostHeader.toLowerCase();
+  } catch {
+    return false;
+  }
+}
+
+export function getSocketClientIp(
+  headers: Record<string, string | string[] | undefined>,
+  remoteAddress: string | undefined,
+  trustProxy = process.env.TRUST_PROXY === '1'
+): string {
+  if (trustProxy) {
+    const raw = headers['x-forwarded-for'];
+    const forwarded = Array.isArray(raw) ? raw[raw.length - 1] : raw;
+    if (forwarded) {
+      const parts = forwarded
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const rightmost = parts[parts.length - 1];
+      if (rightmost) return rightmost;
+    }
+  }
+  return remoteAddress || 'unknown';
+}
+
+/**
+ * Engine.IO invokes allowRequest both on initial handshake and on subsequent
+ * polling -> WebSocket upgrades (?sid=...). Only new sessions count against the IP cap.
+ */
+export function isNewSocketSessionRequest(url: string | undefined): boolean {
+  if (!url) return true;
+  const qIndex = url.indexOf('?');
+  if (qIndex < 0) return true;
+  return !new URLSearchParams(url.slice(qIndex + 1)).has('sid');
+}
+
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }

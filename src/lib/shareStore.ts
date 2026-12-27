@@ -391,48 +391,59 @@ export async function cleanupExpiredShares(
   now = Date.now()
 ): Promise<number> {
   const dir = getSharesDir();
-  let entries: string[];
-  try {
-    entries = await fs.readdir(dir);
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
-      return 0;
-    }
-    throw err;
-  }
-
-  const jsonFiles = entries.filter((name) => name.endsWith('.json'));
-  let removedCount = 0;
-
-  for (const filename of jsonFiles) {
-    const id = filename.slice(0, -'.json'.length);
-    if (!isValidShareId(id)) continue;
-
-    const metaPath = resolveShareFile(id, 'json');
-    let expired = false;
+  return withShareWriteLock(async () => {
+    let entries: string[];
     try {
-      const raw = await fs.readFile(metaPath, 'utf8');
-      const meta = JSON.parse(raw) as Partial<StoredShareMeta>;
-      if (typeof meta.createdAt === 'number') {
-        expired = now - meta.createdAt > maxAgeMs;
-      } else {
-        const stat = await fs.stat(metaPath);
-        expired = now - stat.mtimeMs > maxAgeMs;
+      entries = await fs.readdir(dir);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+        return 0;
       }
-    } catch {
-      continue;
+      throw err;
     }
 
-    if (expired) {
-      await Promise.allSettled([
-        fs.unlink(resolveShareFile(id, 'json')),
-        fs.unlink(resolveShareFile(id, 'png')),
-        fs.unlink(resolveShareFile(id, 'gif')),
-      ]);
-      diskIndexByDir.get(dir)?.delete(id);
-      removedCount += 1;
-    }
-  }
+    const jsonFiles = entries.filter((name) => name.endsWith('.json'));
+    let removedCount = 0;
 
-  return removedCount;
+    for (const filename of jsonFiles) {
+      const id = filename.slice(0, -'.json'.length);
+      if (!isValidShareId(id)) continue;
+
+      const metaPath = resolveShareFile(id, 'json');
+      let expired = false;
+      try {
+        const raw = await fs.readFile(metaPath, 'utf8');
+        let createdAt: number | undefined;
+        try {
+          const meta = JSON.parse(raw) as Partial<StoredShareMeta>;
+          if (typeof meta?.createdAt === 'number') {
+            createdAt = meta.createdAt;
+          }
+        } catch {
+          // Corrupt JSON: fall through to file mtime check below so broken shares don't leak disk space
+        }
+
+        if (createdAt !== undefined) {
+          expired = now - createdAt > maxAgeMs;
+        } else {
+          const stat = await fs.stat(metaPath);
+          expired = now - stat.mtimeMs > maxAgeMs;
+        }
+      } catch {
+        continue;
+      }
+
+      if (expired) {
+        await Promise.allSettled([
+          fs.unlink(resolveShareFile(id, 'json')),
+          fs.unlink(resolveShareFile(id, 'png')),
+          fs.unlink(resolveShareFile(id, 'gif')),
+        ]);
+        diskIndexByDir.get(dir)?.delete(id);
+        removedCount += 1;
+      }
+    }
+
+    return removedCount;
+  });
 }
