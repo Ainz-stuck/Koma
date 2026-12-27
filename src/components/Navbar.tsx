@@ -11,6 +11,7 @@ import {
   SpeakerHigh,
   SpeakerSlash,
   Sun,
+  X,
 } from '@phosphor-icons/react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { isMuted, toggleMuted } from '@/lib/sound';
@@ -339,9 +340,21 @@ export function Navbar() {
           className="mx-auto w-full max-w-3xl pt-16"
           onClick={(e) => e.stopPropagation()}
         >
-          <p className="mb-8 font-mono text-[10px] font-medium uppercase tracking-[0.26em] text-[#9E9EA9]">
-            Koma Studio · Directory
-          </p>
+          <div className="mb-8 flex items-center justify-between gap-4">
+            <p className="font-mono text-[10px] font-medium uppercase tracking-[0.26em] text-[#9E9EA9]">
+              Koma Studio · Directory
+            </p>
+            <button
+              type="button"
+              tabIndex={menuOpen ? 0 : -1}
+              onClick={() => setMenuOpen(false)}
+              aria-label="Close navigation menu"
+              className="inline-flex h-10 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.08] px-3.5 text-xs font-medium text-[#F5F5F7] transition-[background-color,transform] duration-200 ease-spring hover:bg-white/[0.16] active:scale-[0.97]"
+            >
+              <X size={14} weight="light" aria-hidden="true" />
+              <span>Close</span>
+            </button>
+          </div>
 
           <nav
             aria-label="Full-screen studio directory"

@@ -13,7 +13,6 @@ export interface BoothStyleDef {
   name: string;
   tagline: string;
   accent: string;
-  swatches: [string, string, string];
   filter: FilterId;
   frameTheme: FrameThemeId;
   splitScene: SplitSceneId;
@@ -26,7 +25,6 @@ export const BOOTH_STYLES: BoothStyleDef[] = [
     name: 'Classic Studio',
     tagline: 'Warm analog strips on crisp archival ivory paper',
     accent: '#E84E3C',
-    swatches: ['#FAF6F0', '#E84E3C', '#181512'],
     filter: 'warm-film',
     frameTheme: 'ivory-classic',
     splitScene: 'none',
@@ -37,7 +35,6 @@ export const BOOTH_STYLES: BoothStyleDef[] = [
     name: '1930s Velvet Automat',
     tagline: 'High-contrast silver noir behind crimson velvet drapes',
     accent: '#C99A4E',
-    swatches: ['#3B1117', '#C99A4E', '#141210'],
     filter: 'noir-1930',
     frameTheme: 'velvet-gold',
     splitScene: 'velvet-curtain',
@@ -48,7 +45,6 @@ export const BOOTH_STYLES: BoothStyleDef[] = [
     name: 'Korean Trend',
     tagline: 'Luminous Seoul Life4Cuts glow, soft clouds & cute poses',
     accent: '#E8839B',
-    swatches: ['#FCE8EF', '#E8839B', '#A9C8F5'],
     filter: 'seoul-soft',
     frameTheme: 'pastel-clouds',
     splitScene: 'seoul-laundromat',
@@ -59,7 +55,6 @@ export const BOOTH_STYLES: BoothStyleDef[] = [
     name: 'Meme & Pose Booth',
     tagline: 'Hard 35mm party flash, checkered borders & synced poses',
     accent: '#D93D32',
-    swatches: ['#D93D32', '#FAF6F0', '#201917'],
     filter: 'flash-35mm',
     frameTheme: 'cherry-check',
     splitScene: 'karaoke-neon',
@@ -70,7 +65,6 @@ export const BOOTH_STYLES: BoothStyleDef[] = [
     name: 'Upload & Craft',
     tagline: 'Drop your favorite camera-roll shots onto instant strips',
     accent: '#5A7B68',
-    swatches: ['#F5F1E8', '#5A7B68', '#C99A4E'],
     filter: 'original',
     frameTheme: 'polaroid-paper',
     splitScene: 'none',

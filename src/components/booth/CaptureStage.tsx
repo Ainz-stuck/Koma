@@ -97,39 +97,41 @@ export interface CaptureStageProps {
 }
 
 const QUICK_REACTIONS = ['❤️', '😂', '🔥', '✨', '😘', '📸'] as const;
+const MAX_UPLOAD_FILE_BYTES = 20 * 1024 * 1024;
 
 async function fileToResizedJpegDataUrl(
   file: File,
   maxEdge = 1400
 ): Promise<string> {
-  const rawUrl = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error('Failed to read image file'));
-    reader.readAsDataURL(file);
-  });
+  if (file.size > MAX_UPLOAD_FILE_BYTES) {
+    throw new Error('Each photo must be 20 MB or smaller.');
+  }
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Unsupported image format'));
+      el.src = objectUrl;
+    });
 
-  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-    const el = new Image();
-    el.onload = () => resolve(el);
-    el.onerror = () => reject(new Error('Unsupported image format'));
-    el.src = rawUrl;
-  });
+    const scale = Math.min(
+      1,
+      maxEdge / Math.max(img.naturalWidth, img.naturalHeight, 1)
+    );
+    const w = Math.max(1, Math.round(img.naturalWidth * scale));
+    const h = Math.max(1, Math.round(img.naturalHeight * scale));
 
-  const scale = Math.min(
-    1,
-    maxEdge / Math.max(img.naturalWidth, img.naturalHeight, 1)
-  );
-  const w = Math.max(1, Math.round(img.naturalWidth * scale));
-  const h = Math.max(1, Math.round(img.naturalHeight * scale));
-
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return rawUrl;
-  ctx.drawImage(img, 0, 0, w, h);
-  return canvas.toDataURL('image/jpeg', 0.9);
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas 2D context is unavailable.');
+    ctx.drawImage(img, 0, 0, w, h);
+    return canvas.toDataURL('image/jpeg', 0.9);
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
 }
 
 export function CaptureStage(props: CaptureStageProps) {
@@ -187,8 +189,12 @@ function UploadStage({
         });
       }
       setUploads((prev) => [...prev, ...converted].slice(0, 6));
-    } catch {
-      setUploadError('One or more images could not be decoded.');
+    } catch (err) {
+      setUploadError(
+        err instanceof Error
+          ? err.message
+          : 'One or more images could not be decoded.'
+      );
     } finally {
       setProcessing(false);
     }
@@ -477,8 +483,16 @@ function CameraCaptureStage({
   const clockOffsetRef = useRef(clockOffsetMs);
   clockOffsetRef.current = clockOffsetMs;
 
-  const [reducedMotion, setReducedMotion] = useState(false);
-  const [curtainVisible, setCurtainVisible] = useState(true);
+  const [reducedMotion, setReducedMotion] = useState<boolean>(() =>
+    typeof window !== 'undefined' && Boolean(window.matchMedia)
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : true
+  );
+  const [curtainVisible, setCurtainVisible] = useState<boolean>(() =>
+    typeof window !== 'undefined' && Boolean(window.matchMedia)
+      ? !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false
+  );
   const [countdownDigit, setCountdownDigit] = useState<number | null>(null);
   const [countdownKey, setCountdownKey] = useState(0);
   const [flashKey, setFlashKey] = useState(0);

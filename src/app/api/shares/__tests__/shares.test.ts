@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { POST as postShare } from '@/app/api/shares/route';
 import { GET as getShareMetaRoute } from '@/app/api/shares/[id]/route';
 import { GET as getShareImageRoute } from '@/app/api/shares/[id]/image/route';
+import { generateMetadata as generateShareMetadata } from '@/app/share/[id]/page';
 import {
   MAX_SHARE_BYTES,
   cleanupExpiredShares,
@@ -285,18 +286,20 @@ describe('Shares API & ShareStore', () => {
     expect(freshLookup.status).toBe(200);
   });
 
-  it('evicts oldest shares under disk budget and rate-limits excessive uploads per IP', async () => {
+  it('evicts oldest shares under disk budget and ignores spoofed forwarded headers unless TRUST_PROXY=1', async () => {
     const prevMax = process.env.KOMA_MAX_SHARES_BYTES;
+    const prevTrust = process.env.TRUST_PROXY;
     try {
-      // Allow ~1.2 KB total so storing 2 tiny shares triggers oldest eviction
-      process.env.KOMA_MAX_SHARES_BYTES = '1200';
+      delete process.env.TRUST_PROXY;
+      // Allow 850 B total so storing a 195 B share + 728 B share forces oldest eviction
+      process.env.KOMA_MAX_SHARES_BYTES = '850';
 
       const r1 = await postShare(
         new Request('http://localhost:3000/api/shares', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'x-forwarded-for': '203.0.113.10',
+            'x-koma-client-ip': '203.0.113.10',
           },
           body: JSON.stringify({ pngDataUrl: VALID_PNG_DATA_URL }),
         })
@@ -304,7 +307,6 @@ describe('Shares API & ShareStore', () => {
       expect(r1.status).toBe(201);
       const { id: firstId } = (await r1.json()) as { id: string };
 
-      // Ensure distinct mtime before writing a larger share that forces eviction
       const bigEnough = Buffer.alloc(600);
       VALID_PNG_BYTES.copy(bigEnough, 0);
       const r2 = await postShare(
@@ -312,7 +314,7 @@ describe('Shares API & ShareStore', () => {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'x-forwarded-for': '203.0.113.10',
+            'x-koma-client-ip': '203.0.113.10',
           },
           body: JSON.stringify({
             pngDataUrl: `data:image/png;base64,${bigEnough.toString('base64')}`,
@@ -329,9 +331,11 @@ describe('Shares API & ShareStore', () => {
     } finally {
       if (prevMax === undefined) delete process.env.KOMA_MAX_SHARES_BYTES;
       else process.env.KOMA_MAX_SHARES_BYTES = prevMax;
+      if (prevTrust === undefined) delete process.env.TRUST_PROXY;
+      else process.env.TRUST_PROXY = prevTrust;
     }
 
-    // Per-IP rate limit returns 429 after 20 uploads in 1 minute
+    // Rotating fake X-Forwarded-For without TRUST_PROXY=1 must NOT bypass per-IP rate limit
     let got429 = false;
     for (let i = 0; i < 22; i++) {
       const res = await postShare(
@@ -339,7 +343,8 @@ describe('Shares API & ShareStore', () => {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'x-forwarded-for': '198.51.100.77',
+            'x-koma-client-ip': '198.51.100.77',
+            'x-forwarded-for': `10.0.0.${i + 1}`,
           },
           body: JSON.stringify({ pngDataUrl: VALID_PNG_DATA_URL }),
         })
@@ -358,7 +363,7 @@ describe('Shares API & ShareStore', () => {
       headers: {
         'Content-Type': 'application/json',
         'content-length': String(20 * 1024 * 1024),
-        'x-forwarded-for': '198.51.100.88',
+        'x-koma-client-ip': '198.51.100.88',
       },
       body: '{}',
     });
@@ -378,7 +383,7 @@ describe('Shares API & ShareStore', () => {
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json',
-                'x-forwarded-for': `198.51.100.${90 + i}`,
+                'x-koma-client-ip': `198.51.100.${90 + i}`,
               },
               body: JSON.stringify({ pngDataUrl: dataUrl }),
             })
@@ -397,5 +402,67 @@ describe('Shares API & ShareStore', () => {
       if (prevMax === undefined) delete process.env.KOMA_MAX_SHARES_BYTES;
       else process.env.KOMA_MAX_SHARES_BYTES = prevMax;
     }
+  });
+
+  it('hides expired and corrupt shares on read and builds SSR OpenGraph metadata', async () => {
+    const res = await postShare(
+      new Request('http://localhost:3000/api/shares', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-koma-client-ip': '198.51.100.120',
+        },
+        body: JSON.stringify({
+          pngDataUrl: VALID_PNG_DATA_URL,
+          title: 'Tokyo Strip',
+          mode: 'duo',
+        }),
+      })
+    );
+    expect(res.status).toBe(201);
+    const { id } = (await res.json()) as { id: string };
+
+    // Valid share SSR metadata includes title & OpenGraph image
+    const okMeta = await generateShareMetadata({
+      params: Promise.resolve({ id }),
+    });
+    expect(okMeta.title).toBe('Tokyo Strip | Koma Studio');
+    expect(okMeta.openGraph?.images).toEqual([
+      { url: `/api/shares/${id}/image`, alt: 'Tokyo Strip' },
+    ]);
+
+    // Invalid ID SSR metadata returns Not Found safely
+    const badMeta = await generateShareMetadata({
+      params: Promise.resolve({ id: '../bad' }),
+    });
+    expect(badMeta.title).toBe('Strip Not Found | Koma Studio');
+
+    // Backdate past 7-day TTL: both meta & image routes return 404 before sweep runs
+    const metaPath = path.join(tempDir, `${id}.json`);
+    const parsed = JSON.parse(await fs.readFile(metaPath, 'utf8')) as {
+      createdAt: number;
+    };
+    parsed.createdAt = Date.now() - 8 * 24 * 60 * 60 * 1000;
+    await fs.writeFile(metaPath, JSON.stringify(parsed), 'utf8');
+
+    const expiredMeta = await getShareMetaRoute(
+      new Request(`http://localhost:3000/api/shares/${id}`),
+      { params: Promise.resolve({ id }) }
+    );
+    expect(expiredMeta.status).toBe(404);
+
+    const expiredImg = await getShareImageRoute(
+      new Request(`http://localhost:3000/api/shares/${id}/image`),
+      { params: Promise.resolve({ id }) }
+    );
+    expect(expiredImg.status).toBe(404);
+
+    // Corrupt JSON returns 404 instead of 500
+    await fs.writeFile(metaPath, '{corrupt-json', 'utf8');
+    const corruptMeta = await getShareMetaRoute(
+      new Request(`http://localhost:3000/api/shares/${id}`),
+      { params: Promise.resolve({ id }) }
+    );
+    expect(corruptMeta.status).toBe(404);
   });
 });

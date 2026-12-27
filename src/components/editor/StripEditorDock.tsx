@@ -633,6 +633,7 @@ export function StripEditorDock({
                 <button
                   type="button"
                   role="switch"
+                  aria-label="Toggle 35mm film grain"
                   aria-checked={editor.grain}
                   onClick={() =>
                     commitPatch({ type: 'set-grain', grain: !editor.grain })
@@ -1183,6 +1184,7 @@ export function StripEditorDock({
                   <button
                     type="button"
                     role="switch"
+                    aria-label="Toggle date stamp"
                     aria-checked={editor.showDate}
                     onClick={() =>
                       commitPatch({

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, type RefObject } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 
 const FOCUSABLE_SELECTOR = [
   'a[href]',
@@ -11,13 +11,54 @@ const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(', ');
 
-function getFocusableElements(container: HTMLElement): HTMLElement[] {
+export function getFocusableElements(container: HTMLElement): HTMLElement[] {
   return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
     (el) =>
       !el.hasAttribute('disabled') &&
       el.getAttribute('aria-hidden') !== 'true' &&
       el.offsetParent !== null
   );
+}
+
+/**
+ * Pure keydown handler for dialog focus trapping; exported for direct unit testing.
+ */
+export function handleFocusTrapKeyDown(
+  e: Pick<KeyboardEvent, 'key' | 'shiftKey' | 'preventDefault'>,
+  container: HTMLElement,
+  activeElement: Element | null,
+  onEscape?: () => void
+): void {
+  if (e.key === 'Escape') {
+    if (onEscape) {
+      e.preventDefault();
+      onEscape();
+    }
+    return;
+  }
+
+  if (e.key !== 'Tab') return;
+
+  const focusables = getFocusableElements(container);
+  if (focusables.length === 0) {
+    e.preventDefault();
+    container.focus();
+    return;
+  }
+
+  const first = focusables[0];
+  const last = focusables[focusables.length - 1];
+  const current = activeElement as HTMLElement | null;
+
+  if (e.shiftKey) {
+    if (!current || current === first || !container.contains(current)) {
+      e.preventDefault();
+      last.focus();
+    }
+  } else if (!current || current === last || !container.contains(current)) {
+    e.preventDefault();
+    first.focus();
+  }
 }
 
 /**
@@ -33,7 +74,8 @@ export function useFocusTrap(
     returnFocusRef?: RefObject<HTMLElement | null>;
   }
 ): void {
-  const onEscape = options?.onEscape;
+  const onEscapeRef = useRef(options?.onEscape);
+  onEscapeRef.current = options?.onEscape;
   const initialFocusRef = options?.initialFocusRef;
   const returnFocusRef = options?.returnFocusRef;
 
@@ -56,38 +98,14 @@ export function useFocusTrap(
     });
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (onEscape) {
-          e.preventDefault();
-          onEscape();
-        }
-        return;
-      }
-
-      if (e.key !== 'Tab') return;
       const container = containerRef.current;
       if (!container) return;
-
-      const focusables = getFocusableElements(container);
-      if (focusables.length === 0) {
-        e.preventDefault();
-        container.focus();
-        return;
-      }
-
-      const first = focusables[0];
-      const last = focusables[focusables.length - 1];
-      const current = document.activeElement as HTMLElement | null;
-
-      if (e.shiftKey) {
-        if (!current || current === first || !container.contains(current)) {
-          e.preventDefault();
-          last.focus();
-        }
-      } else if (!current || current === last || !container.contains(current)) {
-        e.preventDefault();
-        first.focus();
-      }
+      handleFocusTrapKeyDown(
+        e,
+        container,
+        document.activeElement,
+        onEscapeRef.current
+      );
     };
 
     document.addEventListener('keydown', handleKeyDown);
@@ -99,5 +117,5 @@ export function useFocusTrap(
         returnTarget.focus({ preventScroll: true });
       }
     };
-  }, [active, containerRef, initialFocusRef, onEscape, returnFocusRef]);
+  }, [active, containerRef, initialFocusRef, returnFocusRef]);
 }

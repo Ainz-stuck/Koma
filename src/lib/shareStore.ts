@@ -154,42 +154,73 @@ function getMaxTotalShareBytes(): number {
   return DEFAULT_MAX_TOTAL_SHARE_BYTES;
 }
 
-async function ensureDiskBudget(dir: string, incomingBytes: number): Promise<void> {
-  const limit = getMaxTotalShareBytes();
+interface ShareDiskEntry {
+  bytes: number;
+  mtimeMs: number;
+}
+
+const diskIndexByDir = new Map<string, Map<string, ShareDiskEntry>>();
+
+async function getDiskIndex(dir: string): Promise<Map<string, ShareDiskEntry>> {
+  const existing = diskIndexByDir.get(dir);
+  if (existing) return existing;
+
+  const index = new Map<string, ShareDiskEntry>();
   let entries: string[];
   try {
     entries = await fs.readdir(dir);
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return;
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+      diskIndexByDir.set(dir, index);
+      return index;
+    }
     throw err;
   }
 
-  let totalBytes = 0;
-  const shareSizes = new Map<string, { bytes: number; mtimeMs: number }>();
-
-  for (const name of entries) {
-    const filePath = path.join(dir, name);
-    try {
-      const stat = await fs.stat(filePath);
-      if (!stat.isFile()) continue;
-      totalBytes += stat.size;
-      const dotIdx = name.lastIndexOf('.');
-      const id = dotIdx > 0 ? name.slice(0, dotIdx) : '';
-      if (isValidShareId(id)) {
-        const cur = shareSizes.get(id) ?? { bytes: 0, mtimeMs: stat.mtimeMs };
-        cur.bytes += stat.size;
-        cur.mtimeMs = Math.min(cur.mtimeMs, stat.mtimeMs);
-        shareSizes.set(id, cur);
+  const stats = await Promise.all(
+    entries.map(async (name) => {
+      try {
+        const stat = await fs.stat(path.join(dir, name));
+        return stat.isFile() ? { name, size: stat.size, mtimeMs: stat.mtimeMs } : null;
+      } catch {
+        return null;
       }
-    } catch {
-      // Ignore files removed concurrently
-    }
+    })
+  );
+
+  for (const item of stats) {
+    if (!item) continue;
+    const dotIdx = item.name.lastIndexOf('.');
+    const id = dotIdx > 0 ? item.name.slice(0, dotIdx) : '';
+    if (!isValidShareId(id)) continue;
+    const cur = index.get(id) ?? { bytes: 0, mtimeMs: item.mtimeMs };
+    cur.bytes += item.size;
+    cur.mtimeMs = Math.min(cur.mtimeMs, item.mtimeMs);
+    index.set(id, cur);
+  }
+
+  // Keep cache bounded if custom temp dirs are rotated in tests
+  if (diskIndexByDir.size >= 16) {
+    const oldestDir = diskIndexByDir.keys().next().value;
+    if (oldestDir !== undefined) diskIndexByDir.delete(oldestDir);
+  }
+  diskIndexByDir.set(dir, index);
+  return index;
+}
+
+async function ensureDiskBudget(dir: string, incomingBytes: number): Promise<void> {
+  const limit = getMaxTotalShareBytes();
+  const index = await getDiskIndex(dir);
+
+  let totalBytes = 0;
+  for (const info of index.values()) {
+    totalBytes += info.bytes;
   }
 
   if (totalBytes + incomingBytes <= limit) return;
 
   // Evict oldest shares first to stay within disk budget
-  const oldest = [...shareSizes.entries()].sort(
+  const oldest = [...index.entries()].sort(
     (a, b) => a[1].mtimeMs - b[1].mtimeMs
   );
   for (const [id, info] of oldest) {
@@ -199,6 +230,7 @@ async function ensureDiskBudget(dir: string, incomingBytes: number): Promise<voi
       fs.unlink(resolveShareFile(id, 'png')),
       fs.unlink(resolveShareFile(id, 'gif')),
     ]);
+    index.delete(id);
     totalBytes = Math.max(0, totalBytes - info.bytes);
   }
 
@@ -256,10 +288,12 @@ export async function saveShare(
     hasGif: gifBuf !== null,
   };
 
+  const metaJson = JSON.stringify(meta);
+  const metaBytes = Buffer.byteLength(metaJson, 'utf8');
   const dir = getSharesDir();
   await withShareWriteLock(async () => {
     await fs.mkdir(dir, { recursive: true });
-    await ensureDiskBudget(dir, totalBytes + 512);
+    await ensureDiskBudget(dir, totalBytes + metaBytes);
 
     // Write binary assets first so metadata (.json) only appears once assets exist on disk.
     const assetWrites: Array<Promise<void>> = [
@@ -270,7 +304,9 @@ export async function saveShare(
     }
     try {
       await Promise.all(assetWrites);
-      await fs.writeFile(resolveShareFile(id, 'json'), JSON.stringify(meta), 'utf8');
+      await fs.writeFile(resolveShareFile(id, 'json'), metaJson, 'utf8');
+      const index = await getDiskIndex(dir);
+      index.set(id, { bytes: totalBytes + metaBytes, mtimeMs: meta.createdAt });
     } catch (err) {
       await Promise.allSettled([
         fs.unlink(resolveShareFile(id, 'png')),
@@ -289,7 +325,8 @@ export async function saveShare(
 }
 
 export async function getShareMeta(
-  id: string
+  id: string,
+  now = Date.now()
 ): Promise<ShareMetaResponse | null> {
   const metaPath = resolveShareFile(id, 'json');
   let raw: string;
@@ -302,7 +339,22 @@ export async function getShareMeta(
     throw err;
   }
 
-  const meta = JSON.parse(raw) as StoredShareMeta;
+  let meta: StoredShareMeta;
+  try {
+    meta = JSON.parse(raw) as StoredShareMeta;
+  } catch {
+    return null;
+  }
+
+  if (
+    !meta ||
+    typeof meta !== 'object' ||
+    typeof meta.createdAt !== 'number' ||
+    now - meta.createdAt > SHARE_TTL_MS
+  ) {
+    return null;
+  }
+
   return {
     ...meta,
     imageUrl: `/api/shares/${id}/image`,
@@ -312,8 +364,13 @@ export async function getShareMeta(
 
 export async function getShareAsset(
   id: string,
-  format: 'png' | 'gif'
+  format: 'png' | 'gif',
+  now = Date.now()
 ): Promise<{ buffer: Buffer; contentType: 'image/png' | 'image/gif' } | null> {
+  const meta = await getShareMeta(id, now);
+  if (!meta) return null;
+  if (format === 'gif' && !meta.hasGif) return null;
+
   const filePath = resolveShareFile(id, format);
   try {
     const buffer = await fs.readFile(filePath);
@@ -372,6 +429,7 @@ export async function cleanupExpiredShares(
         fs.unlink(resolveShareFile(id, 'png')),
         fs.unlink(resolveShareFile(id, 'gif')),
       ]);
+      diskIndexByDir.get(dir)?.delete(id);
       removedCount += 1;
     }
   }

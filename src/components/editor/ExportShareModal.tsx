@@ -137,9 +137,26 @@ export function ExportShareModal({
     };
   }, [open]);
 
-  // Auto-save current strip into IndexedDB Film Roll when modal opens
+  const snapshotInputRef = useRef({
+    mode,
+    boothStyle,
+    shots,
+    selectedIndices,
+    editor,
+  });
+  snapshotInputRef.current = {
+    mode,
+    boothStyle,
+    shots,
+    selectedIndices,
+    editor,
+  };
+
+  // Auto-save current strip into IndexedDB Film Roll once per modal open (never wipe shareResult on Duo partner edits)
   useEffect(() => {
-    if (!open || shots.length === 0) return;
+    if (!open) return;
+    const snap = snapshotInputRef.current;
+    if (snap.shots.length === 0) return;
 
     let cancelled = false;
     setSavedToRoll(false);
@@ -149,11 +166,11 @@ export function ExportShareModal({
       try {
         const id = await saveStripSnapshot({
           id: recordIdRef.current,
-          mode,
-          boothStyle,
-          shots,
-          selectedIndices,
-          editor,
+          mode: snap.mode,
+          boothStyle: snap.boothStyle,
+          shots: snap.shots,
+          selectedIndices: snap.selectedIndices,
+          editor: snap.editor,
         });
         recordIdRef.current = id;
         onSavedRecordIdRef.current?.(id);
@@ -169,7 +186,7 @@ export function ExportShareModal({
     return () => {
       cancelled = true;
     };
-  }, [open, editor, shots, selectedIndices, mode, boothStyle]);
+  }, [open]);
 
   if (!open) return null;
 

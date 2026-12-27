@@ -18,6 +18,7 @@ const activeHarnesses: TestHarness[] = [];
 
 async function createHarness(opts?: {
   maxRooms?: number;
+  maxTotalShotBytes?: number;
   shootGraceMs?: number;
   now?: () => number;
 }): Promise<TestHarness> {
@@ -25,6 +26,7 @@ async function createHarness(opts?: {
   const io = new SocketIOServer(httpServer, { maxHttpBufferSize: 15e6 });
   const rooms = new RoomManager({
     maxRooms: opts?.maxRooms,
+    maxTotalShotBytes: opts?.maxTotalShotBytes,
     now: opts?.now,
   });
   const { clearTimers } = attachSocketHandlers(io, rooms, {
@@ -465,5 +467,46 @@ describe('attachSocketHandlers', () => {
     expect(overLimit.error).toBe('CUSTOM_STICKER_LIMIT');
     // Rejection returns authoritative server editor so optimistic client rolls back cleanly
     expect(overLimit.editor?.stickers).toHaveLength(20);
+  });
+
+  it('enforces total in-memory shot byte cap and rate-limits excessive WebRTC signaling', async () => {
+    const h = await createHarness({ maxTotalShotBytes: 300 });
+    const host = await h.connect();
+    const guest = await h.connect();
+
+    const created = await emitAck<{ ok: boolean; room: RoomState }>(
+      host,
+      'room:create',
+      { name: 'Host' }
+    );
+    const code = created.room.code;
+    await emitAck(guest, 'room:join', { code, name: 'Guest' });
+    await emitAck(host, 'room:set-ready', { code, ready: true });
+    await emitAck(guest, 'room:set-ready', { code, ready: true });
+
+    // Oversized frame beyond maxTotalShotBytes is rejected cleanly
+    const bigFrame = `data:image/jpeg;base64,${'A'.repeat(400)}`;
+    const rejected = await emitAck<{ ok: boolean; error?: string }>(
+      host,
+      'capture:frame',
+      { code, shotIndex: 0, dataUrl: bigFrame }
+    );
+    expect(rejected).toEqual({ ok: false, error: 'FRAME_REJECTED' });
+    expect(h.rooms.getTotalShotBytes()).toBe(0);
+
+    // Excessive WebRTC signals hit RATE_LIMITED
+    let hitLimit = false;
+    for (let i = 0; i < 65; i++) {
+      const res = await emitAck<{ ok: boolean; error?: string }>(
+        host,
+        'webrtc:signal',
+        { code, type: 'ice', data: { candidate: `c-${i}` } }
+      );
+      if (!res.ok && res.error === 'RATE_LIMITED') {
+        hitLimit = true;
+        break;
+      }
+    }
+    expect(hitLimit).toBe(true);
   });
 });

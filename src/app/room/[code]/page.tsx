@@ -128,9 +128,10 @@ function DuoRoomInner() {
   const [initializingRoom, setInitializingRoom] = useState(true);
   const initKeyRef = useRef<string | null>(null);
 
-  // Camera state (separate user-selected device from auto-detected active device to avoid double-start)
+  // Local camera state (separate user-selected device from auto-detected active device to avoid double-start)
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
+  const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [requestedDeviceId, setRequestedDeviceId] = useState<
@@ -351,6 +352,33 @@ function DuoRoomInner() {
     };
   }, [hasRoom, requestedDeviceId, cameraAttempt, attachLocalStream]);
 
+  // Disable local video track outside lobby/shooting so camera isn't streamed unnecessarily while voice chat stays live
+  const needsCameraVideo = room?.phase === 'lobby' || room?.phase === 'shooting';
+  useEffect(() => {
+    const stream = localStreamRef.current;
+    if (!stream) return;
+    for (const track of stream.getVideoTracks()) {
+      track.enabled = Boolean(needsCameraVideo);
+    }
+  }, [needsCameraVideo, localStream]);
+
+  // Play remote partner audio during selecting & editing phases (when no remote <video> is mounted)
+  const playHiddenRemoteAudio =
+    Boolean(remoteStream) &&
+    (room?.phase === 'selecting' || room?.phase === 'editing');
+  useEffect(() => {
+    const audioEl = remoteAudioRef.current;
+    if (!audioEl) return;
+    if (playHiddenRemoteAudio && remoteStream) {
+      if (audioEl.srcObject !== remoteStream) {
+        audioEl.srcObject = remoteStream;
+      }
+      audioEl.play().catch(() => {});
+    } else if (audioEl.srcObject) {
+      audioEl.srcObject = null;
+    }
+  }, [playHiddenRemoteAudio, remoteStream]);
+
   // Clean up media stream and profile debounce on unmount
   useEffect(() => {
     return () => {
@@ -559,22 +587,26 @@ function DuoRoomInner() {
   // ── PHASE: SELECTING (6-Pick-4 Contact Sheet) ───────────────────────────────
   if (room.phase === 'selecting') {
     return (
-      <ShotSelector
-        shots={room.shots}
-        selectedIndices={room.selectedIndices}
-        requiredCount={requiredCount}
-        mode="duo"
-        filterId={room.editor.filter}
-        onToggleShot={toggleSelection}
-        onConfirm={confirmSelection}
-        onRetake={() => setPhase('lobby')}
-      />
+      <>
+        <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />
+        <ShotSelector
+          shots={room.shots}
+          selectedIndices={room.selectedIndices}
+          requiredCount={requiredCount}
+          mode="duo"
+          filterId={room.editor.filter}
+          onToggleShot={toggleSelection}
+          onConfirm={confirmSelection}
+          onRetake={() => setPhase('lobby')}
+        />
+      </>
     );
   }
 
   // ── PHASE: EDITING (Live Collaborative StripEditor) ─────────────────────────
   return (
     <div>
+      <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />
       {/* Compact centered Duo co-editing status bar */}
       <div className="relative z-10 -mb-16 px-4 pt-24 sm:px-6">
         <div className="mx-auto flex max-w-6xl justify-center">

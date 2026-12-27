@@ -44,11 +44,7 @@
   --color-accent-fg: var(--accent-fg);
   --color-darkroom: #0D0D0F;
 
-  /* Clean backward-compatible aliases */
-  --color-ivory: var(--bg-surface);
-  --color-cream: var(--bg-subtle);
-  --color-coral: var(--accent);
-  --color-coral-dark: var(--accent-hover);
+  /* Active palette alias used by PoseGuideOverlay */
   --color-brass: var(--accent-fg);
 
   --font-display: var(--font-plus-jakarta), system-ui, -apple-system, sans-serif;

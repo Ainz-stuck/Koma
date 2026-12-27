@@ -96,6 +96,7 @@ const VALID_POSE_GUIDES = new Set<PoseGuideId>([
 ]);
 
 export const DEFAULT_MAX_ROOMS = 500;
+export const DEFAULT_MAX_TOTAL_SHOT_BYTES = 200 * 1024 * 1024;
 
 export class RoomCapacityError extends Error {
   constructor() {
@@ -170,6 +171,43 @@ export interface RoomManagerOptions {
   now?: () => number;
   random?: () => number;
   maxRooms?: number;
+  maxTotalShotBytes?: number;
+}
+
+function estimateSideFrameBytes(frame?: PendingSideFrame): number {
+  if (!frame) return 0;
+  let bytes = frame.dataUrl.length;
+  if (frame.liveFrames) {
+    for (const f of frame.liveFrames) bytes += f.length;
+  }
+  return bytes;
+}
+
+function estimateShotBytes(shot: CapturedShot): number {
+  let bytes =
+    shot.dataUrl.length +
+    (shot.leftDataUrl?.length ?? 0) +
+    (shot.rightDataUrl?.length ?? 0);
+  for (const list of [shot.liveFrames, shot.leftLiveFrames, shot.rightLiveFrames]) {
+    if (list) {
+      for (const f of list) bytes += f.length;
+    }
+  }
+  return bytes;
+}
+
+function estimateRoomShotBytes(entry: InternalRoom): number {
+  let total = 0;
+  for (const shot of entry.state.shots) {
+    total += estimateShotBytes(shot);
+  }
+  if (entry.session) {
+    for (const slot of entry.session.pendingFrames.values()) {
+      total += estimateSideFrameBytes(slot.left);
+      total += estimateSideFrameBytes(slot.right);
+    }
+  }
+  return total;
 }
 
 export function normalizeRoomCode(code: string): string {
@@ -439,11 +477,21 @@ export class RoomManager {
   private readonly now: () => number;
   private readonly random: () => number;
   private readonly maxRooms: number;
+  private readonly maxTotalShotBytes: number;
 
   constructor(options: RoomManagerOptions = {}) {
     this.now = options.now ?? Date.now;
     this.random = options.random ?? Math.random;
     this.maxRooms = options.maxRooms ?? DEFAULT_MAX_ROOMS;
+    const envCap = Number.parseInt(
+      process.env.KOMA_MAX_ROOM_SHOT_BYTES ?? '',
+      10
+    );
+    this.maxTotalShotBytes =
+      options.maxTotalShotBytes ??
+      (Number.isFinite(envCap) && envCap > 0
+        ? envCap
+        : DEFAULT_MAX_TOTAL_SHOT_BYTES);
   }
 
   private allocateCode(): string {
@@ -466,6 +514,14 @@ export class RoomManager {
 
   getRoomCount(): number {
     return this.rooms.size;
+  }
+
+  getTotalShotBytes(): number {
+    let total = 0;
+    for (const entry of this.rooms.values()) {
+      total += estimateRoomShotBytes(entry);
+    }
+    return total;
   }
 
   getActiveCountdown(code: string): CountdownStartPayload | null {
@@ -808,13 +864,23 @@ export class RoomManager {
       };
     }
 
-    const slot = entry.session.pendingFrames.get(input.shotIndex) ?? {};
     const sideFrame: PendingSideFrame = {
       dataUrl: input.dataUrl,
       ...(input.liveFrames && input.liveFrames.length > 0
         ? { liveFrames: input.liveFrames }
         : {}),
     };
+
+    const incomingBytes = estimateSideFrameBytes(sideFrame);
+    if (this.getTotalShotBytes() + incomingBytes > this.maxTotalShotBytes) {
+      this.cleanupDisconnectedRooms();
+      this.cleanupStaleRooms();
+      if (this.getTotalShotBytes() + incomingBytes > this.maxTotalShotBytes) {
+        return null;
+      }
+    }
+
+    const slot = entry.session.pendingFrames.get(input.shotIndex) ?? {};
 
     if (participant.seat === 0) {
       slot.left = sideFrame;

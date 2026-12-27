@@ -6,9 +6,9 @@
 
 - **Solo, Upload & Live Duo Rooms**: Zero-login 5-letter room codes, invite links, and QR codes with live WebRTC preview (mic muted by default, 1-click toggle), floating reactions, and mini chat.
 - **Clock-Synchronized HD Capture**: NTP-style server clock offset sync fires both cameras at the exact same millisecond, pairing native local HD frames and pre-shutter motion bursts without WebRTC compression loss.
-- **Booth Styles & AI Split Scenes**: 5 studio presets (*Classic*, *1930s Velvet Automat*, *Korean Trend*, *Meme & Pose*, *Upload & Craft*), 6 panoramic split-scene backdrops with optional client-side `@mediapipe/tasks-vision` selfie segmentation, and synchronized pose prompts.
-- **6-Pick-4 Contact Sheet & Live Co-Editor**: Collaborative shot selection, 8 color grades, 8 procedural frame packs, 35 vector SVG stickers (drag/resize/rotate), Ink/Neon doodles + eraser, custom title/date captions, Undo/Redo, and 30Hz live partner cursors.
-- **Exports, Film Roll & Sharing**: `1×4`, `2×2`, `1×3`, and `1×1` Polaroid layouts exported as HD PNG, Phone Lockscreen (`1170×2532`), 4×6" 300-DPI dual-strip print sheets, Animated Live GIF, and WebM video—plus browser-local IndexedDB Film Roll and `/share/[id]` QR showcase pages.
+- **Booth Styles, AR Props & AI Split Scenes**: 5 studio presets (*Classic*, *1930s Velvet Automat*, *Korean Trend*, *Meme & Pose*, *Upload & Craft*), 7 in-browser AR face props, viewfinder pose guides, and 6 panoramic split-scene backdrops with optional `@mediapipe/tasks-vision` selfie segmentation.
+- **6-Pick-4 Contact Sheet & Live Co-Editor**: Collaborative shot selection, 8 color grades, 11 procedural frame packs, 35 vector SVG stickers + custom photo stickers (pointer & keyboard controls), Ink/Neon doodles + eraser, editorial press copy, Undo/Redo, and 30Hz live partner cursors.
+- **Exports, Film Roll & Sharing**: `1×4`, `2×2`, `1×3`, `1×1` Polaroid, Broadsheet Newspaper, and Magazine Cover layouts exported as HD PNG, Phone Lockscreen (`1170×2532`), 4×6" 300-DPI dual-strip print sheets, Animated Live GIF, and WebM video—plus browser-local IndexedDB Film Roll and SSR `/share/[id]` QR showcase pages with OpenGraph previews.
 
 ## Tech Stack
 
@@ -44,6 +44,10 @@ All environment variables are optional—copy `.env.example` to `.env.local` if 
 | `PORT` | `3000` | HTTP + Socket.io server port |
 | `HOSTNAME` | `0.0.0.0` | Server bind address |
 | `KOMA_SHARES_DIR` | `./.koma-shares` | Disk directory for `/share/[id]` uploads (10 MB max, 7-day TTL cleanup) |
+| `KOMA_MAX_SHARES_BYTES` | `262144000` | Total disk byte cap for stored shares (~250 MB) |
+| `KOMA_MAX_ROOM_SHOT_BYTES` | `209715200` | Total in-memory Duo shot byte cap across all rooms (~200 MB) |
+| `ALLOWED_ORIGIN` | *(same-origin)* | Optional comma-separated cross-origin URLs allowed for Socket.IO |
+| `TRUST_PROXY` | *(off)* | Set to `1` behind a reverse proxy to read client IP from `X-Forwarded-For` |
 | `NEXT_PUBLIC_TURN_URL` | *(STUN only)* | Optional TURN server URL for strict NAT/firewall networks |
 | `NEXT_PUBLIC_TURN_USERNAME` | — | Optional TURN username |
 | `NEXT_PUBLIC_TURN_CREDENTIAL` | — | Optional TURN credential |

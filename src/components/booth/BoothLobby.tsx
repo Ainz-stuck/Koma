@@ -1324,6 +1324,7 @@ export function BoothLobby({
                       <button
                         type="button"
                         role="switch"
+                        aria-label="Toggle AI background cutout"
                         aria-checked={settings.useAiBg}
                         disabled={settings.splitScene === 'none'}
                         onClick={() =>
@@ -1453,6 +1454,7 @@ export function BoothLobby({
                     <button
                       type="button"
                       role="switch"
+                      aria-label="Toggle pose prompts"
                       aria-checked={settings.posePrompts}
                       onClick={() =>
                         onUpdateSettings({ posePrompts: !settings.posePrompts })

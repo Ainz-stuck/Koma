@@ -119,10 +119,13 @@ export function attachSocketHandlers(
     const allowCreate = createRateGuard(10, 60_000);
     const allowJoin = createRateGuard(30, 60_000);
     const allowProfile = createRateGuard(20, 60_000);
+    const allowRoomAction = createRateGuard(60, 10_000);
     const allowFrame = createRateGuard(24, 60_000);
     const allowChat = createRateGuard(15, 10_000);
     const allowReaction = createRateGuard(30, 10_000);
     const allowPatch = createRateGuard(400, 5_000);
+    const allowCursor = createRateGuard(400, 10_000);
+    const allowSignal = createRateGuard(60, 10_000);
 
     const resolveMembership = (
       requestedCode?: unknown
@@ -331,6 +334,10 @@ export function attachSocketHandlers(
           respond(ack, { ok: false, error: 'INVALID_REQUEST' });
           return;
         }
+        if (!allowRoomAction()) {
+          respond(ack, { ok: false, error: 'RATE_LIMITED' });
+          return;
+        }
         const room = rooms.updateSettings(member.code, settingsPatch);
         if (!room) {
           respond(ack, { ok: false, error: 'NOT_FOUND' });
@@ -349,6 +356,10 @@ export function attachSocketHandlers(
           respond(ack, { ok: false, error: 'NOT_IN_ROOM' });
           return;
         }
+        if (!allowRoomAction()) {
+          respond(ack, { ok: false, error: 'RATE_LIMITED' });
+          return;
+        }
         const room = rooms.swapSeats(member.code);
         if (!room) {
           respond(ack, { ok: false, error: 'NOT_FOUND' });
@@ -365,6 +376,10 @@ export function attachSocketHandlers(
         const member = resolveMembership(payload?.code);
         if (!member || typeof payload?.ready !== 'boolean') {
           respond(ack, { ok: false, error: 'INVALID_REQUEST' });
+          return;
+        }
+        if (!allowRoomAction()) {
+          respond(ack, { ok: false, error: 'RATE_LIMITED' });
           return;
         }
         const res = rooms.setReady(member.code, member.participantId, payload.ready);
@@ -394,6 +409,10 @@ export function attachSocketHandlers(
           payload.phase === 'shooting'
         ) {
           respond(ack, { ok: false, error: 'INVALID_REQUEST' });
+          return;
+        }
+        if (!allowRoomAction()) {
+          respond(ack, { ok: false, error: 'RATE_LIMITED' });
           return;
         }
         clearShootTimer(member.code);
@@ -524,6 +543,10 @@ export function attachSocketHandlers(
           respond(ack, { ok: false, error: 'INVALID_REQUEST' });
           return;
         }
+        if (!allowRoomAction()) {
+          respond(ack, { ok: false, error: 'RATE_LIMITED' });
+          return;
+        }
         const room = rooms.toggleSelection(member.code, payload.shotIndex);
         if (!room) {
           respond(ack, { ok: false, error: 'NOT_FOUND' });
@@ -545,6 +568,10 @@ export function attachSocketHandlers(
         const member = resolveMembership(payload?.code);
         if (!member) {
           respond(ack, { ok: false, error: 'NOT_IN_ROOM' });
+          return;
+        }
+        if (!allowRoomAction()) {
+          respond(ack, { ok: false, error: 'RATE_LIMITED' });
           return;
         }
         const room = rooms.confirmSelection(member.code);
@@ -639,7 +666,7 @@ export function attachSocketHandlers(
         } = {}
       ) => {
         const member = resolveMembership(payload?.code);
-        if (!member) return;
+        if (!member || !allowCursor()) return;
         const room = rooms.getRoom(member.code);
         const participant = room?.participants.find(
           (p) => p.id === member.participantId
@@ -767,6 +794,10 @@ export function attachSocketHandlers(
 
         if (!member || (!hasTypedSignal && !hasDirectSignal)) {
           respond(ack, { ok: false, error: 'INVALID_SIGNAL' });
+          return;
+        }
+        if (!allowSignal()) {
+          respond(ack, { ok: false, error: 'RATE_LIMITED' });
           return;
         }
 

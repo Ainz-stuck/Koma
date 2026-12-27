@@ -157,8 +157,10 @@ export function StripEditor({
 
   // Save & Export states
   const [exportOpen, setExportOpen] = useState(false);
+  const closeExport = useCallback(() => setExportOpen(false), []);
   const [savingRoll, setSavingRoll] = useState(false);
   const [savedToast, setSavedToast] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState('');
   const [savedRecordId, setSavedRecordId] = useState<string | null>(
     initialRecordId ?? null
@@ -382,6 +384,7 @@ export function StripEditor({
   const handleSaveToFilmRoll = async () => {
     if (savingRoll || shots.length === 0) return;
     setSavingRoll(true);
+    setSaveError(null);
     try {
       const id = await saveStripSnapshot({
         id: savedRecordId,
@@ -395,6 +398,11 @@ export function StripEditor({
       playPhotoDrop();
       setSavedToast(true);
       window.setTimeout(() => setSavedToast(false), 2200);
+    } catch {
+      const msg =
+        'Could not save to local Film Roll (storage may be full or restricted). Use Export & Share to download.';
+      setSaveError(msg);
+      setStatusMessage(msg);
     } finally {
       setSavingRoll(false);
     }
@@ -720,6 +728,14 @@ export function StripEditor({
       </Reveal>
 
       {/* Main Workspace: Editorial Print Stage + Right Tabbed Control Dock */}
+      {saveError && (
+        <div
+          role="alert"
+          className="rounded-xl border border-accent/35 bg-accent/10 px-4 py-2.5 text-xs font-medium text-accent-fg"
+        >
+          {saveError}
+        </div>
+      )}
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_404px]">
         {/* Left/Center Live Strip Stage */}
         <Reveal delayMs={60}>
@@ -883,17 +899,20 @@ export function StripEditor({
 
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
+                      e.stopPropagation();
                       setSelectedStickerId(sticker.id);
                       setStatusMessage(`Selected ${stickerName} sticker.`);
                       return;
                     }
                     if (e.key === 'Escape') {
                       e.preventDefault();
+                      e.stopPropagation();
                       setSelectedStickerId(null);
                       return;
                     }
                     if (e.key === 'Delete' || e.key === 'Backspace') {
                       e.preventDefault();
+                      e.stopPropagation();
                       commitPatch({ type: 'sticker-remove', id: sticker.id });
                       setSelectedStickerId(null);
                       setStatusMessage(`Removed ${stickerName} sticker.`);
@@ -934,6 +953,7 @@ export function StripEditor({
 
                     if (changes) {
                       e.preventDefault();
+                      e.stopPropagation();
                       setSelectedStickerId(sticker.id);
                       commitPatch({
                         type: 'sticker-update',
@@ -1066,7 +1086,7 @@ export function StripEditor({
       {exportOpen && (
         <ExportShareModal
           open={exportOpen}
-          onClose={() => setExportOpen(false)}
+          onClose={closeExport}
           editor={editor}
           shots={shots}
           selectedIndices={selectedIndices}
