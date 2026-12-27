@@ -3,7 +3,8 @@ import path from 'node:path';
 import { getSharesDir } from '@/lib/shareStore';
 import type { RoomManager } from '@/server/roomManager';
 
-const SNAPSHOT_FILENAME = 'rooms-snapshot.json';
+// Leading dot keeps shareStore.ts (which indexes /^[A-Za-z0-9_-]{6,24}$/) from treating this file as a user share.
+const SNAPSHOT_FILENAME = '.rooms-snapshot.json';
 
 export function getRoomsSnapshotPath(customPath?: string): string {
   if (customPath) return path.resolve(customPath);
@@ -23,10 +24,7 @@ export async function loadRoomSnapshots(
     const raw = await fs.readFile(/*turbopackIgnore: true*/ target, 'utf8');
     const parsed = JSON.parse(raw) as unknown;
     return rooms.hydrateRecoverableRooms(parsed);
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') {
-      return 0;
-    }
+  } catch {
     return 0;
   }
 }
@@ -34,7 +32,6 @@ export async function loadRoomSnapshots(
 export interface RoomSnapshotSaver {
   schedule: () => void;
   flush: () => Promise<void>;
-  cancel: () => void;
 }
 
 /**
@@ -77,12 +74,5 @@ export function createRoomSnapshotSaver(
     timer.unref();
   };
 
-  const cancel = () => {
-    if (timer) {
-      clearTimeout(timer);
-      timer = null;
-    }
-  };
-
-  return { schedule, flush, cancel };
+  return { schedule, flush };
 }

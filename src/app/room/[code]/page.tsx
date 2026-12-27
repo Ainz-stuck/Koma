@@ -93,6 +93,8 @@ function DuoRoomInner() {
   const rawCode = Array.isArray(params?.code)
     ? params.code[0]
     : (params?.code ?? '');
+  const pathMatch = pathname?.match(/^\/room\/([^/?#]+)/i);
+  const effectiveCode = (pathMatch?.[1] ?? rawCode).trim();
   const styleParam = parseStyleParam(searchParams.get('style'));
 
   const duo = useDuoRoom();
@@ -205,17 +207,14 @@ function DuoRoomInner() {
   const [faceProp, setFaceProp] = useState<FacePropId>('none');
 
   // Create or Join Duo Room on mount / code change once socket is connected.
-  // Keep room?.code out of deps so incoming room:state frames never cancel or re-fire createRoom().
+  // Derive effectiveCode from pathname so replaceState('/room/XXXXX') and later /room/new clicks both stay in sync.
   useEffect(() => {
-    if (!rawCode) return;
-    const normalized = rawCode.trim().toUpperCase();
+    if (!effectiveCode) return;
+    const normalized = effectiveCode.toUpperCase();
     const isNew = normalized === 'NEW';
 
-    // Already in a room (including after /room/new replaced URL in place and socket reconnected)
-    if (
-      (isNew && roomCodeRef.current) ||
-      (!isNew && roomCodeRef.current === normalized)
-    ) {
+    // Already in this room (including right after /room/new replaced URL in place)
+    if (!isNew && roomCodeRef.current === normalized) {
       setInitializingRoom(false);
       return;
     }
@@ -258,7 +257,7 @@ function DuoRoomInner() {
                 frameTheme: styleDef.frameTheme,
               });
             }
-            // Keep initKeyRef === key ('NEW:') so a later socket reconnect never spawns a duplicate room.
+            initKeyRef.current = `${created.code}:`;
             if (typeof window !== 'undefined') {
               window.history.replaceState(null, '', `/room/${created.code}`);
             }
@@ -306,7 +305,7 @@ function DuoRoomInner() {
     };
   }, [
     connected,
-    rawCode,
+    effectiveCode,
     styleParam,
     createRoom,
     joinRoom,
@@ -474,9 +473,9 @@ function DuoRoomInner() {
           />
           <Eyebrow>Duo Booth Sync</Eyebrow>
           <p className="font-display text-2xl font-semibold tracking-tight text-ink">
-            {rawCode.toLowerCase() === 'new'
+            {effectiveCode.toLowerCase() === 'new'
               ? 'Opening a fresh Duo booth…'
-              : `Joining room ${rawCode.toUpperCase()}…`}
+              : `Joining room ${effectiveCode.toUpperCase()}…`}
           </p>
           <p className="font-mono text-xs text-muted">
             Syncing clocks &amp; preparing split-screen stage
@@ -488,8 +487,7 @@ function DuoRoomInner() {
 
   // Error / room not found / room full fallback
   if (!room) {
-    const pathMatch = pathname?.match(/^\/room\/([^/?#]+)/i);
-    const requestedCode = (pathMatch?.[1] ?? rawCode).trim().toUpperCase();
+    const requestedCode = effectiveCode.toUpperCase();
     const isNotFound =
       requestedCode.length > 0 &&
       requestedCode !== 'NEW' &&

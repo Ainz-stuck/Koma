@@ -16,8 +16,10 @@ import {
   normalizeRoomCode,
   sanitizeCity,
 } from '@/server/roomManager';
+import { isValidShareId } from '@/lib/shareStore';
 import {
   createRoomSnapshotSaver,
+  getRoomsSnapshotPath,
   loadRoomSnapshots,
 } from '@/server/roomPersistence';
 import {
@@ -888,6 +890,10 @@ describe('RoomManager', () => {
     rm.setConnected('MSF4L', 'host-1', false);
     clock.advance(10 * 60 * 1000);
     expect(rm.cleanupDisconnectedRooms()).not.toContain('MSF4L');
+
+    // Default snapshot filename must never match shareStore's share ID regex
+    const defaultStem = path.basename(getRoomsSnapshotPath(), '.json');
+    expect(isValidShareId(defaultStem)).toBe(false);
 
     // Persist lightweight snapshot to temp disk and restore into a fresh RoomManager
     const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'koma-rooms-test-'));
