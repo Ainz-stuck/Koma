@@ -1696,19 +1696,19 @@ export const DUO_POSE_PROMPTS: string[] = [
   'Hold an imaginary polaroid together',
   'Look up like something fell from the sky',
   'Synchronized sleepy yawn + stretch',
-  'Model stare — zero smiling allowed!',
+  'Model stare: zero smiling allowed!',
   'Blow a kiss toward your partner’s side',
   'Victory fist pump together on 1!',
 ];
 
 export const SOLO_POSE_PROMPTS: string[] = [
-  'Classic warm smile — look straight at the lens',
+  'Classic warm smile, look straight at the lens',
   'Peace sign + playful wink',
-  'Chin rest on both hands — soft studio vibe',
+  'Chin rest on both hands, soft studio vibe',
   'Candid laugh looking slightly off-camera',
   'Dramatic magazine cover gaze',
   'Double finger hearts for the camera',
-  'Hand over mouth — surprised reaction',
+  'Hand over mouth, surprised reaction',
   'Cool sunglasses tilt (real or imaginary)',
   'Silly tongue-out rockstar pose',
   'Cozy wave hello to future you',

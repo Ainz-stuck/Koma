@@ -421,11 +421,11 @@ function SoloBoothInner() {
           className="w-full max-w-sm"
           innerClassName="flex flex-col items-center gap-4 px-8 py-10 text-center"
         >
-          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-cream ring-1 ring-ink/[0.08]">
+          <div className="flex h-12 w-12 items-center justify-center rounded-full border border-line bg-subtle">
             <CircleNotch
               size={24}
               weight="light"
-              className="animate-spin text-coral"
+              className="animate-spin text-accent-fg"
             />
           </div>
           <Eyebrow>Local Film Roll</Eyebrow>
@@ -446,8 +446,8 @@ function SoloBoothInner() {
             radius="2xl"
             innerClassName="flex flex-col items-center gap-5 px-8 py-10 text-center"
           >
-            <div className="flex h-13 w-13 items-center justify-center rounded-full bg-cream ring-1 ring-ink/[0.08]">
-              <FilmStrip size={24} weight="light" className="text-brass" />
+            <div className="flex h-13 w-13 items-center justify-center rounded-full border border-line bg-subtle">
+              <FilmStrip size={24} weight="light" className="text-accent-fg" />
             </div>
             <div className="space-y-2">
               <Eyebrow>Local Film Roll</Eyebrow>
@@ -591,7 +591,7 @@ export default function SoloPage() {
             <CircleNotch
               size={24}
               weight="light"
-              className="animate-spin text-coral"
+              className="animate-spin text-accent-fg"
             />
             <span className="font-mono text-[11px] tracking-[0.2em] text-muted uppercase">
               Opening Studio…

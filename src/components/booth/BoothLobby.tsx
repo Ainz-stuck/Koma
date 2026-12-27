@@ -143,6 +143,7 @@ export function BoothLobby({
   const [copied, setCopied] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<'setup' | 'look' | 'tag'>('setup');
 
   const styleDef = useMemo(
     () => getBoothStyleById(settings.style),
@@ -161,6 +162,11 @@ export function BoothLobby({
     () => getPoseGuideById(settings.poseGuide),
     [settings.poseGuide]
   );
+
+  const activeLookCount =
+    (faceProp !== 'none' ? 1 : 0) +
+    (settings.poseGuide !== 'none' ? 1 : 0) +
+    (settings.splitScene !== 'none' ? 1 : 0);
 
   const mySeat: 0 | 1 = mode === 'duo' ? (me?.seat ?? 0) : 0;
   const showSegmentedCanvas =
@@ -233,7 +239,7 @@ export function BoothLobby({
     QRCode.toDataURL(inviteUrl, {
       margin: 1,
       width: 220,
-      color: { dark: '#161311', light: '#FDFBF7' },
+      color: { dark: '#111113', light: '#FAFAFA' },
     })
       .then((url) => {
         if (!cancelled) setQrDataUrl(url);
@@ -324,11 +330,11 @@ export function BoothLobby({
         )}
 
         {!localStream && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3.5 bg-darkroom/95 p-5 text-center text-ivory">
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-ivory/[0.06] ring-1 ring-ivory/[0.12]">
-              <Camera size={22} weight="light" className="text-brass" />
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3.5 bg-darkroom/95 p-5 text-center text-[#F5F5F7]">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full border border-white/15 bg-white/[0.06]">
+              <Camera size={22} weight="light" className="text-[#F25C4B]" />
             </div>
-            <p className="max-w-xs text-sm font-medium text-ivory/90">
+            <p className="max-w-xs text-sm font-medium text-[#F5F5F7]/90">
               {cameraError || 'Requesting studio camera access…'}
             </p>
             {cameraError && onRetryCamera && (
@@ -344,12 +350,12 @@ export function BoothLobby({
           </div>
         )}
 
-        {/* Seat badge — solid darkroom pill without scroll-repainting blur */}
-        <div className="pointer-events-none absolute bottom-3 left-3 flex items-center gap-1.5 rounded-full bg-darkroom/88 px-3 py-1 font-mono text-[10px] font-medium tracking-[0.06em] text-ivory ring-1 ring-ivory/[0.12]">
+        {/* Seat badge: solid darkroom pill without scroll-repainting blur */}
+        <div className="pointer-events-none absolute bottom-3 left-3 flex items-center gap-1.5 rounded-full border border-white/12 bg-darkroom/90 px-3 py-1 font-mono text-[10px] font-medium tracking-[0.06em] text-[#F5F5F7]">
           <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
           <span className="max-w-[200px] truncate">{myBadgeText}</span>
           {mode === 'duo' && me?.ready && (
-            <span className="ml-1 rounded-full bg-coral px-1.5 py-0.5 text-[9px] font-semibold tracking-wider text-ivory">
+            <span className="ml-1 rounded-full bg-accent px-1.5 py-0.5 text-[9px] font-semibold tracking-wider text-[#FAFAFA]">
               READY
             </span>
           )}
@@ -366,7 +372,7 @@ export function BoothLobby({
       : (partner?.name ?? 'Partner');
 
     return (
-      <div className="relative h-full w-full overflow-hidden bg-[#181411]">
+      <div className="relative h-full w-full overflow-hidden bg-[#141417]">
         {remoteStream ? (
           <video
             ref={remoteVideoRef}
@@ -379,9 +385,9 @@ export function BoothLobby({
             }}
           />
         ) : (
-          <div className="flex h-full w-full flex-col items-center justify-center gap-3 p-4 text-center text-ivory/85">
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-ivory/[0.05] ring-1 ring-ivory/[0.12]">
-              <Users size={20} weight="light" className="text-brass" />
+          <div className="flex h-full w-full flex-col items-center justify-center gap-3 p-4 text-center text-[#F5F5F7]/85">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full border border-white/15 bg-white/[0.05]">
+              <Users size={20} weight="light" className="text-[#F25C4B]" />
             </div>
             <p className="font-display text-sm font-medium tracking-tight">
               {hasPartner
@@ -389,14 +395,14 @@ export function BoothLobby({
                 : 'Waiting for partner…'}
             </p>
             {roomCode && !hasPartner && (
-              <p className="font-mono text-[11px] tracking-[0.24em] text-ivory/55">
+              <p className="font-mono text-[11px] tracking-[0.24em] text-[#F5F5F7]/55">
                 CODE {roomCode}
               </p>
             )}
           </div>
         )}
 
-        <div className="pointer-events-none absolute right-3 bottom-3 flex items-center gap-1.5 rounded-full bg-darkroom/88 px-3 py-1 font-mono text-[10px] font-medium tracking-[0.06em] text-ivory ring-1 ring-ivory/[0.12]">
+        <div className="pointer-events-none absolute right-3 bottom-3 flex items-center gap-1.5 rounded-full border border-white/12 bg-darkroom/90 px-3 py-1 font-mono text-[10px] font-medium tracking-[0.06em] text-[#F5F5F7]">
           <span
             className={`h-1.5 w-1.5 rounded-full ${
               hasPartner ? 'bg-emerald-400' : 'animate-pulse bg-amber-400'
@@ -408,7 +414,7 @@ export function BoothLobby({
               : `Open Seat (${partnerSeatLabel})`}
           </span>
           {partner?.ready && (
-            <span className="ml-1 rounded-full bg-coral px-1.5 py-0.5 text-[9px] font-semibold tracking-wider text-ivory">
+            <span className="ml-1 rounded-full bg-accent px-1.5 py-0.5 text-[9px] font-semibold tracking-wider text-[#FAFAFA]">
               READY
             </span>
           )}
@@ -422,17 +428,17 @@ export function BoothLobby({
 
   return (
     <div className="mx-auto min-h-[100dvh] max-w-6xl px-4 pt-24 pb-16 sm:px-6">
-      {/* ── STUDIO SUB-HEADER (SOLO) OR DUO ROOM COMMAND STRIP ──────────────── */}
+      {/* STUDIO SUB-HEADER (SOLO) OR DUO ROOM COMMAND STRIP */}
       {mode === 'duo' && roomCode ? (
         <Reveal>
           <BezelCard
             variant="light"
             radius="xl"
             className="mb-6"
-            innerClassName="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5"
+            innerClassName="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5"
           >
             <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center gap-2.5 rounded-full bg-cream px-3.5 py-1.5 ring-1 ring-ink/[0.08]">
+              <div className="flex items-center gap-2.5 rounded-full border border-line bg-subtle px-3.5 py-1.5">
                 <span className="font-mono text-[10px] tracking-[0.2em] text-muted uppercase">
                   Room
                 </span>
@@ -444,14 +450,14 @@ export function BoothLobby({
               <button
                 type="button"
                 onClick={handleCopyInvite}
-                className="inline-flex items-center gap-1.5 rounded-full bg-ivory px-3.5 py-2 text-xs font-medium text-ink ring-1 ring-ink/[0.09] transition-[transform,background-color,color] duration-300 ease-spring hover:bg-cream active:scale-[0.98]"
+                className="inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-surface px-3.5 py-2 text-xs font-medium whitespace-nowrap text-ink transition-[transform,background-color,color] duration-300 ease-spring hover:bg-subtle active:scale-[0.98]"
               >
                 {copied ? (
                   <>
                     <Check
                       size={15}
                       weight="light"
-                      className="text-emerald-600"
+                      className="text-emerald-600 dark:text-emerald-400"
                     />
                     <span>Copied Link</span>
                   </>
@@ -463,16 +469,16 @@ export function BoothLobby({
                 )}
               </button>
 
-              {/* QR Invite Floating Popover (backdrop-blur-2xl strictly on floating overlay) */}
+              {/* QR Invite Floating Popover */}
               <div className="relative">
                 <button
                   type="button"
                   onClick={() => setQrOpen((prev) => !prev)}
                   aria-expanded={qrOpen}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium ring-1 transition-[transform,background-color,color] duration-300 ease-spring active:scale-[0.98] ${
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-medium whitespace-nowrap transition-[transform,background-color,color] duration-300 ease-spring active:scale-[0.98] ${
                     qrOpen
-                      ? 'bg-ink text-ivory ring-ink'
-                      : 'bg-ivory text-ink ring-ink/[0.09] hover:bg-cream'
+                      ? 'border-ink bg-ink text-canvas'
+                      : 'border-line-strong bg-surface text-ink hover:bg-subtle'
                   }`}
                 >
                   <QrCode size={15} weight="light" />
@@ -480,41 +486,39 @@ export function BoothLobby({
                 </button>
 
                 {qrOpen && (
-                  <div className="koma-shadow-ambient absolute left-0 z-30 mt-3 w-64 rounded-[1.75rem] bg-ivory/80 p-1.5 ring-1 ring-ink/[0.1] backdrop-blur-2xl">
-                    <div className="rounded-[calc(1.75rem-0.375rem)] bg-ivory/95 p-4 ring-1 ring-ink/[0.05]">
-                      <div className="flex items-center justify-between">
-                        <span className="font-display text-sm font-semibold text-ink">
-                          Scan to Join Duo
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setQrOpen(false)}
-                          aria-label="Close QR invite"
-                          className="flex h-7 w-7 items-center justify-center rounded-full text-muted transition-colors duration-300 ease-spring hover:bg-cream hover:text-ink"
-                        >
-                          <X size={14} weight="light" />
-                        </button>
-                      </div>
-                      <div className="mt-3 flex aspect-square items-center justify-center rounded-2xl bg-cream/75 p-2.5 ring-1 ring-ink/[0.07]">
-                        {qrDataUrl ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={qrDataUrl}
-                            alt={`QR code for room ${roomCode}`}
-                            className="h-full w-full rounded-xl object-contain"
-                          />
-                        ) : (
-                          <CircleNotch
-                            size={20}
-                            weight="light"
-                            className="animate-spin text-muted"
-                          />
-                        )}
-                      </div>
-                      <p className="mt-2.5 text-center font-mono text-[11px] tracking-[0.24em] text-muted">
-                        {roomCode}
-                      </p>
+                  <div className="koma-shadow-ambient absolute left-0 z-30 mt-3 w-64 rounded-2xl border border-line-strong bg-surface p-4">
+                    <div className="flex items-center justify-between">
+                      <span className="font-display text-sm font-semibold text-ink">
+                        Scan to Join Duo
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setQrOpen(false)}
+                        aria-label="Close QR invite"
+                        className="flex h-7 w-7 items-center justify-center rounded-full text-muted transition-colors duration-300 ease-spring hover:bg-subtle hover:text-ink"
+                      >
+                        <X size={14} weight="light" />
+                      </button>
                     </div>
+                    <div className="mt-3 flex aspect-square items-center justify-center rounded-xl border border-line bg-[#FAFAFA] p-2.5">
+                      {qrDataUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={qrDataUrl}
+                          alt={`QR code for room ${roomCode}`}
+                          className="h-full w-full rounded-lg object-contain"
+                        />
+                      ) : (
+                        <CircleNotch
+                          size={20}
+                          weight="light"
+                          className="animate-spin text-muted"
+                        />
+                      )}
+                    </div>
+                    <p className="mt-2.5 text-center font-mono text-[11px] tracking-[0.24em] text-muted">
+                      {roomCode}
+                    </p>
                   </div>
                 )}
               </div>
@@ -523,24 +527,20 @@ export function BoothLobby({
                 href={`/room/${roomCode}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-full bg-brass/[0.12] px-3.5 py-2 text-xs font-medium text-ink ring-1 ring-brass/30 transition-[transform,background-color] duration-300 ease-spring hover:bg-brass/20 active:scale-[0.98]"
+                className="inline-flex items-center gap-1.5 rounded-full border border-accent/25 bg-accent/10 px-3.5 py-2 text-xs font-medium whitespace-nowrap text-accent-fg transition-[transform,background-color] duration-300 ease-spring hover:bg-accent/15 active:scale-[0.98]"
               >
-                <ArrowSquareOut
-                  size={15}
-                  weight="light"
-                  className="text-brass"
-                />
+                <ArrowSquareOut size={15} weight="light" />
                 <span>Test Duo in 2nd Tab</span>
               </a>
             </div>
 
             {/* Partner presence + Swap Seats + Mic */}
             <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex items-center gap-2 rounded-full bg-cream px-3.5 py-1.5 text-xs font-medium text-ink ring-1 ring-ink/[0.07]">
+              <div className="inline-flex items-center gap-2 rounded-full border border-line bg-subtle px-3.5 py-1.5 text-xs font-medium text-ink">
                 <span
                   className={`h-2 w-2 rounded-full ${
                     !connected
-                      ? 'bg-coral'
+                      ? 'bg-accent'
                       : partner?.connected
                         ? 'bg-emerald-500'
                         : 'animate-pulse bg-amber-500'
@@ -554,7 +554,7 @@ export function BoothLobby({
                       : 'Waiting for partner'}
                 </span>
                 {partner?.ready && (
-                  <span className="rounded-full bg-coral px-2 py-0.5 font-mono text-[10px] font-semibold text-ivory">
+                  <span className="rounded-full bg-accent px-2 py-0.5 font-mono text-[10px] font-semibold text-[#FAFAFA]">
                     Ready
                   </span>
                 )}
@@ -564,7 +564,7 @@ export function BoothLobby({
                 <button
                   type="button"
                   onClick={onSwapSeats}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-ivory px-3.5 py-1.5 text-xs font-medium text-ink ring-1 ring-ink/[0.09] transition-[transform,background-color] duration-300 ease-spring hover:bg-cream active:scale-[0.98]"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-surface px-3.5 py-1.5 text-xs font-medium whitespace-nowrap text-ink transition-[transform,background-color] duration-300 ease-spring hover:bg-subtle active:scale-[0.98]"
                   title="Swap Left and Right seats"
                 >
                   <ArrowsLeftRight size={15} weight="light" />
@@ -577,17 +577,17 @@ export function BoothLobby({
                   type="button"
                   onClick={onToggleMic}
                   aria-pressed={micEnabled}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium ring-1 transition-[transform,background-color,color] duration-300 ease-spring active:scale-[0.98] ${
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium whitespace-nowrap transition-[transform,background-color,color] duration-300 ease-spring active:scale-[0.98] ${
                     micEnabled
-                      ? 'bg-ink text-ivory ring-ink'
-                      : 'bg-ivory text-muted ring-ink/[0.09] hover:bg-cream hover:text-ink'
+                      ? 'border-ink bg-ink text-canvas'
+                      : 'border-line-strong bg-surface text-muted hover:bg-subtle hover:text-ink'
                   }`}
                 >
                   {micEnabled ? (
                     <Microphone
                       size={15}
                       weight="light"
-                      className="text-coral"
+                      className="text-[#F25C4B] dark:text-accent"
                     />
                   ) : (
                     <MicrophoneSlash size={15} weight="light" />
@@ -602,7 +602,7 @@ export function BoothLobby({
         <Reveal>
           <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
             <div>
-              <Eyebrow dot>Solo Studio · Viewfinder Check</Eyebrow>
+              <Eyebrow>Solo Studio · Viewfinder Check</Eyebrow>
               <h1 className="mt-2.5 font-display text-3xl font-semibold tracking-[-0.025em] text-ink sm:text-4xl">
                 Compose your strip
               </h1>
@@ -614,7 +614,7 @@ export function BoothLobby({
         </Reveal>
       )}
 
-      {/* ── MAIN LOBBY GRID: VIEWFINDER + SETTINGS ──────────────────────────── */}
+      {/* MAIN LOBBY GRID: VIEWFINDER + SETTINGS */}
       <div className="grid items-start gap-6 lg:grid-cols-[1.22fr_0.78fr]">
         {/* Left: Machined Viewfinder & Primary Shutter CTA */}
         <Reveal delayMs={60} className="space-y-4">
@@ -624,7 +624,7 @@ export function BoothLobby({
             innerClassName="p-2.5 sm:p-3"
           >
             {/* Viewfinder Aperture */}
-            <div className="relative aspect-[4/3] w-full overflow-hidden rounded-[1.25rem] bg-darkroom ring-1 ring-ivory/[0.08]">
+            <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl border border-white/10 bg-darkroom">
               {mode === 'duo' ? (
                 <div className="grid h-full w-full grid-cols-2">
                   {mySeat === 0 ? (
@@ -641,53 +641,53 @@ export function BoothLobby({
                   {/* Subtle seam guide */}
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-ivory/25"
+                    className="pointer-events-none absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-white/25"
                   />
                 </div>
               ) : (
                 renderLocalPane()
               )}
 
-              {/* Non-Captured Champagne-Brass SVG Pose Guide Overlay */}
+              {/* Non-Captured SVG Pose Guide Overlay */}
               <PoseGuideOverlay
                 guideId={settings.poseGuide}
                 badgeSuffix=" · Guide"
               />
 
-              {/* Champagne brass viewfinder corner reticle ticks */}
+              {/* Subtle viewfinder corner reticle ticks */}
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-3.5"
               >
-                <span className="absolute top-0 left-0 h-4 w-4 border-t border-l border-brass/55" />
-                <span className="absolute top-0 right-0 h-4 w-4 border-t border-r border-brass/55" />
-                <span className="absolute bottom-0 left-0 h-4 w-4 border-b border-l border-brass/55" />
-                <span className="absolute right-0 bottom-0 h-4 w-4 border-r border-b border-brass/55" />
+                <span className="absolute top-0 left-0 h-4 w-4 border-t border-l border-white/45" />
+                <span className="absolute top-0 right-0 h-4 w-4 border-t border-r border-white/45" />
+                <span className="absolute bottom-0 left-0 h-4 w-4 border-b border-l border-white/45" />
+                <span className="absolute right-0 bottom-0 h-4 w-4 border-r border-b border-white/45" />
               </div>
 
-              {/* Top overlay pill showing active style & filter (no backdrop-blur) */}
-              <div className="pointer-events-none absolute top-3.5 left-3.5 flex items-center gap-2 rounded-full bg-darkroom/88 px-3 py-1 font-mono text-[10px] tracking-[0.16em] text-ivory uppercase ring-1 ring-ivory/[0.12]">
+              {/* Top overlay pill showing active style & filter */}
+              <div className="pointer-events-none absolute top-3.5 left-3.5 flex items-center gap-2 rounded-full border border-white/12 bg-darkroom/90 px-3 py-1 font-mono text-[10px] tracking-[0.16em] text-[#F5F5F7] uppercase">
                 <span
                   className="h-2 w-2 rounded-full"
                   style={{ backgroundColor: styleDef.accent }}
                 />
                 <span>{styleDef.name}</span>
-                <span className="text-ivory/40">·</span>
-                <span className="text-ivory/80">{filterDef.name}</span>
+                <span className="text-[#F5F5F7]/40">·</span>
+                <span className="text-[#F5F5F7]/80">{filterDef.name}</span>
               </div>
             </div>
 
             {/* Camera toolbar: Mirror + Device selector + AI status */}
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-ivory/80">
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-[#F5F5F7]/80">
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={onToggleMirror}
                   aria-pressed={mirror}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 font-medium ring-1 transition-[transform,background-color,color] duration-300 ease-spring active:scale-[0.98] ${
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 font-medium whitespace-nowrap transition-[transform,background-color,color] duration-300 ease-spring active:scale-[0.98] ${
                     mirror
-                      ? 'bg-ivory/[0.14] text-ivory ring-ivory/[0.18]'
-                      : 'bg-ivory/[0.05] text-ivory/65 ring-ivory/[0.09] hover:bg-ivory/[0.1] hover:text-ivory'
+                      ? 'border-white/20 bg-white/[0.14] text-[#F5F5F7]'
+                      : 'border-white/10 bg-white/[0.05] text-[#F5F5F7]/65 hover:bg-white/[0.1] hover:text-[#F5F5F7]'
                   }`}
                 >
                   <FlipHorizontal size={15} weight="light" />
@@ -699,13 +699,13 @@ export function BoothLobby({
                     aria-label="Select camera"
                     value={selectedDeviceId || ''}
                     onChange={(e) => onSelectDevice(e.target.value)}
-                    className="max-w-[210px] truncate rounded-full bg-ivory/[0.08] px-3.5 py-1.5 text-xs text-ivory ring-1 ring-ivory/[0.14] transition-colors duration-300 ease-spring focus:ring-brass focus:outline-none"
+                    className="max-w-[210px] truncate rounded-full border border-white/15 bg-white/[0.08] px-3.5 py-1.5 text-xs text-[#F5F5F7] transition-colors duration-300 ease-spring focus:border-[#F25C4B] focus:outline-none"
                   >
                     {devices.map((device, idx) => (
                       <option
                         key={device.deviceId}
                         value={device.deviceId}
-                        className="bg-darkroom text-ivory"
+                        className="bg-darkroom text-[#F5F5F7]"
                       >
                         {device.label || `Camera ${idx + 1}`}
                       </option>
@@ -716,15 +716,17 @@ export function BoothLobby({
 
               <div className="flex flex-wrap items-center gap-2">
                 {faceProp !== 'none' && (
-                  <div className="inline-flex items-center gap-1.5 rounded-full bg-ivory/[0.05] px-3 py-1 font-mono text-[11px] ring-1 ring-ivory/[0.08]">
+                  <div className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.05] px-3 py-1 font-mono text-[11px]">
                     {faceLandmarkerStatus === 'loading' && (
                       <>
                         <CircleNotch
                           size={14}
                           weight="light"
-                          className="animate-spin text-brass"
+                          className="animate-spin text-[#F25C4B]"
                         />
-                        <span className="text-brass">Loading AR prop…</span>
+                        <span className="text-[#F5F5F7]/85">
+                          Loading AR prop…
+                        </span>
                       </>
                     )}
                     {faceLandmarkerStatus === 'ready' && (
@@ -746,15 +748,17 @@ export function BoothLobby({
                 )}
 
                 {settings.useAiBg && settings.splitScene !== 'none' && (
-                  <div className="inline-flex items-center gap-1.5 rounded-full bg-ivory/[0.05] px-3 py-1 font-mono text-[11px] ring-1 ring-ivory/[0.08]">
+                  <div className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.05] px-3 py-1 font-mono text-[11px]">
                     {segmenterStatus === 'loading' && (
                       <>
                         <CircleNotch
                           size={14}
                           weight="light"
-                          className="animate-spin text-brass"
+                          className="animate-spin text-[#F25C4B]"
                         />
-                        <span className="text-brass">Loading AI cutout…</span>
+                        <span className="text-[#F5F5F7]/85">
+                          Loading AI cutout…
+                        </span>
                       </>
                     )}
                     {segmenterStatus === 'ready' && (
@@ -771,7 +775,7 @@ export function BoothLobby({
                     )}
                     {segmenterStatus === 'unavailable' && (
                       <span className="text-amber-300">
-                        AI cutout unavailable — using split-screen tint
+                        AI cutout unavailable, using split-screen tint
                       </span>
                     )}
                   </div>
@@ -780,7 +784,7 @@ export function BoothLobby({
             </div>
           </BezelCard>
 
-          {/* Primary Shutter Action Row — Tactile Button-in-Button IslandButton */}
+          {/* Primary Shutter Action Row */}
           <div className="flex flex-wrap items-center gap-3">
             {mode === 'duo' ? (
               <IslandButton
@@ -790,7 +794,7 @@ export function BoothLobby({
                 onClick={() => onToggleReady?.(!me?.ready)}
                 className={`flex-1 justify-between ${
                   me?.ready
-                    ? '!bg-emerald-700 hover:!bg-emerald-800 !shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_18px_36px_-16px_rgba(4,120,87,0.42)]'
+                    ? '!bg-emerald-700 !text-[#FAFAFA] hover:!bg-emerald-800 !shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_18px_36px_-16px_rgba(4,120,87,0.42)]'
                     : ''
                 }`}
                 icon={
@@ -802,7 +806,7 @@ export function BoothLobby({
                 }
               >
                 {bothReady
-                  ? 'Both Ready — Opening Curtain…'
+                  ? 'Both Ready, Opening Curtain…'
                   : me?.ready
                     ? partner?.connected
                       ? `Ready! Waiting for ${partner.name}… (Click to cancel)`
@@ -832,7 +836,7 @@ export function BoothLobby({
                       <UploadSimple
                         size={17}
                         weight="light"
-                        className="text-brass"
+                        className="text-accent-fg"
                       />
                     }
                   >
@@ -844,423 +848,539 @@ export function BoothLobby({
           </div>
         </Reveal>
 
-        {/* Right: Booth Settings Panel */}
+        {/* Right: 3-Tab Segmented Booth Settings Panel */}
         <Reveal delayMs={120}>
           <BezelCard
             as="aside"
             variant="light"
             radius="2xl"
-            innerClassName="space-y-6 p-5 sm:p-6"
+            innerClassName="space-y-5 p-5 sm:p-6"
           >
-            {/* Inline Name & City Identity Pill */}
-            {onUpdateProfile && (
-              <div className="border-b border-ink/[0.06] pb-5">
-                <div className="flex items-center justify-between">
-                  <h2 className="font-mono text-[10px] font-semibold tracking-[0.22em] text-muted uppercase">
-                    Your Studio Tag
-                  </h2>
-                  <span className="font-mono text-[10px] text-muted">
-                    {mode === 'duo' ? 'Live-synced' : 'Auto-titles strip'}
-                  </span>
-                </div>
-                <div className="mt-3 grid grid-cols-2 gap-2.5">
-                  <div className="flex flex-col gap-1.5">
-                    <label
-                      htmlFor="koma-identity-name"
-                      className="text-[11px] font-medium text-ink"
-                    >
-                      Your Name
-                    </label>
-                    <input
-                      id="koma-identity-name"
-                      type="text"
-                      maxLength={32}
-                      value={userName}
-                      onChange={(e) =>
-                        onUpdateProfile({
-                          name: e.target.value,
-                          city: userCity,
-                        })
-                      }
-                      placeholder="e.g. Mina"
-                      className="w-full rounded-xl bg-cream/75 px-3 py-2 text-xs font-medium text-ink ring-1 ring-ink/[0.09] transition-colors duration-300 ease-spring placeholder:text-muted/70 focus:bg-ivory focus:ring-coral/55 focus:outline-none"
-                    />
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <label
-                      htmlFor="koma-identity-city"
-                      className="text-[11px] font-medium text-ink"
-                    >
-                      City
-                    </label>
-                    <input
-                      id="koma-identity-city"
-                      type="text"
-                      maxLength={32}
-                      value={userCity}
-                      onChange={(e) =>
-                        onUpdateProfile({
-                          name: userName,
-                          city: e.target.value,
-                        })
-                      }
-                      placeholder="e.g. Seoul"
-                      className="w-full rounded-xl bg-cream/75 px-3 py-2 text-xs font-medium text-ink ring-1 ring-ink/[0.09] transition-colors duration-300 ease-spring placeholder:text-muted/70 focus:bg-ivory focus:ring-coral/55 focus:outline-none"
-                    />
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Booth Style Pills */}
-            <div>
-              <div className="flex items-center justify-between">
-                <h2 className="font-mono text-[10px] font-semibold tracking-[0.22em] text-muted uppercase">
-                  Booth Style
-                </h2>
-                <span className="text-xs font-medium text-ink">
-                  {styleDef.name}
-                </span>
-              </div>
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {BOOTH_STYLES.filter(
-                  (s) => mode === 'solo' || s.id !== 'upload'
-                ).map((style) => {
-                  const active = settings.style === style.id;
-                  return (
-                    <button
-                      key={style.id}
-                      type="button"
-                      onClick={() => handleSelectStyle(style.id)}
-                      className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition-[transform,background-color,color,box-shadow] duration-300 ease-spring active:scale-[0.98] ${
-                        active
-                          ? 'bg-ink text-ivory shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]'
-                          : 'bg-cream/75 text-ink ring-1 ring-ink/[0.07] hover:bg-cream'
-                      }`}
-                    >
-                      <span
-                        className="h-2.5 w-2.5 rounded-full ring-1 ring-white/50"
-                        style={{ backgroundColor: style.accent }}
-                      />
-                      <span>{style.name}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Layout Picker */}
-            <div className="border-t border-ink/[0.06] pt-5">
-              <h2 className="font-mono text-[10px] font-semibold tracking-[0.22em] text-muted uppercase">
-                Strip Layout
-              </h2>
-              <div className="mt-3 grid grid-cols-3 gap-2">
-                {LAYOUT_OPTIONS.map((opt) => {
-                  const active = settings.layout === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => onUpdateSettings({ layout: opt.id })}
-                      className={`flex flex-col items-center gap-1.5 rounded-2xl px-2 py-2.5 text-center transition-[transform,background-color,color,box-shadow] duration-300 ease-spring active:scale-[0.98] ${
-                        active
-                          ? 'bg-coral/[0.09] text-ink ring-1 ring-coral/55'
-                          : 'bg-cream/60 text-muted ring-1 ring-ink/[0.06] hover:bg-cream hover:text-ink'
-                      }`}
-                    >
-                      {/* Geometric layout diagram */}
-                      <LayoutMiniIcon layout={opt.id} active={active} />
-                      <span className="font-mono text-[11px] font-semibold whitespace-nowrap">
-                        {opt.label}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* AR Face Props Selector */}
-            {onSelectFaceProp && (
-              <div className="border-t border-ink/[0.06] pt-5">
-                <div className="flex items-center justify-between">
-                  <h2 className="font-mono text-[10px] font-semibold tracking-[0.22em] text-muted uppercase">
-                    AR Face Props
-                  </h2>
-                  <span className="text-[11px] font-medium text-ink">
-                    {facePropDef.name}
-                  </span>
-                </div>
-                <div className="mt-3 flex flex-wrap gap-1.5">
-                  {FACE_PROPS.map((prop) => {
-                    const active = faceProp === prop.id;
-                    return (
-                      <button
-                        key={prop.id}
-                        type="button"
-                        onClick={() => onSelectFaceProp(prop.id)}
-                        className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-[transform,background-color,color,box-shadow] duration-300 ease-spring active:scale-[0.98] ${
-                          active
-                            ? 'bg-ink text-ivory shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]'
-                            : 'bg-cream/75 text-ink ring-1 ring-ink/[0.07] hover:bg-cream'
-                        }`}
-                      >
-                        <span
-                          className="h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-white/50"
-                          style={{ backgroundColor: prop.swatch }}
-                        />
-                        <span>{prop.name}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-                {faceProp !== 'none' && faceLandmarkerStatus === 'loading' && (
-                  <p className="mt-2.5 flex items-center gap-1.5 font-mono text-[11px] text-muted">
-                    <CircleNotch
-                      size={13}
-                      weight="light"
-                      className="animate-spin text-brass"
-                    />
-                    <span>Loading lightweight face tracker…</span>
-                  </p>
-                )}
-                {faceProp !== 'none' &&
-                  faceLandmarkerStatus === 'unavailable' && (
-                    <p className="mt-2.5 font-mono text-[11px] text-coral">
-                      AR face props aren’t available in this browser.
-                    </p>
-                  )}
-              </div>
-            )}
-
-            {/* Duo Pose-Alignment Guide Selector */}
-            <div className="border-t border-ink/[0.06] pt-5">
-              <div className="flex items-center justify-between">
-                <h2 className="font-mono text-[10px] font-semibold tracking-[0.22em] text-muted uppercase">
-                  {mode === 'duo' ? 'Duo Pose Guide' : 'Pose Alignment Guide'}
-                </h2>
-                <span className="text-[11px] font-medium text-ink">
-                  {poseGuideDef.name}
-                </span>
-              </div>
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {POSE_GUIDES.map((guide) => {
-                  const active = settings.poseGuide === guide.id;
-                  return (
-                    <button
-                      key={guide.id}
-                      type="button"
-                      onClick={() =>
-                        onUpdateSettings({ poseGuide: guide.id })
-                      }
-                      className={`inline-flex items-center rounded-full px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-[transform,background-color,color,box-shadow] duration-300 ease-spring active:scale-[0.98] ${
-                        active
-                          ? 'bg-ink text-ivory shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]'
-                          : 'bg-cream/75 text-ink ring-1 ring-ink/[0.07] hover:bg-cream'
-                      }`}
-                    >
-                      {guide.name}
-                    </button>
-                  );
-                })}
-              </div>
-              {settings.poseGuide !== 'none' && (
-                <p className="mt-2 text-[11px] text-muted">
-                  {poseGuideDef.hint} — viewfinder only, never stamped on
-                  photos.
-                </p>
-              )}
-            </div>
-
-            {/* Capture Mode & Countdown */}
-            <div className="grid grid-cols-2 gap-3 border-t border-ink/[0.06] pt-5">
-              <div>
-                <h2 className="font-mono text-[10px] font-semibold tracking-[0.22em] text-muted uppercase">
-                  Capture Mode
-                </h2>
-                <div className="mt-2.5 grid grid-cols-2 gap-1 rounded-full bg-cream p-1 ring-1 ring-ink/[0.07]">
-                  {(
-                    [
-                      { id: '6-pick-4', label: '6-Pick-4' },
-                      { id: 'direct', label: 'Direct' },
-                    ] as Array<{ id: CaptureMode; label: string }>
-                  ).map((item) => {
-                    const active = settings.captureMode === item.id;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() =>
-                          onUpdateSettings({ captureMode: item.id })
-                        }
-                        className={`rounded-full px-2 py-1.5 text-xs font-medium transition-[background-color,color] duration-300 ease-spring ${
-                          active
-                            ? 'bg-ink text-ivory'
-                            : 'text-muted hover:text-ink'
-                        }`}
-                      >
-                        {item.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div>
-                <h2 className="font-mono text-[10px] font-semibold tracking-[0.22em] text-muted uppercase">
-                  Countdown
-                </h2>
-                <div className="mt-2.5 grid grid-cols-2 gap-1 rounded-full bg-cream p-1 ring-1 ring-ink/[0.07]">
-                  {([3, 5] as const).map((sec) => {
-                    const active = settings.countdownSec === sec;
-                    return (
-                      <button
-                        key={sec}
-                        type="button"
-                        onClick={() => onUpdateSettings({ countdownSec: sec })}
-                        className={`rounded-full px-2 py-1.5 font-mono text-xs font-medium transition-[background-color,color] duration-300 ease-spring ${
-                          active
-                            ? 'bg-ink text-ivory'
-                            : 'text-muted hover:text-ink'
-                        }`}
-                      >
-                        {sec}s
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-
-            {/* Pose Prompts Toggle */}
-            <div className="flex items-center justify-between gap-3 rounded-2xl bg-cream/70 px-4 py-3 ring-1 ring-ink/[0.06]">
-              <div>
-                <p className="text-xs font-semibold text-ink">Pose Prompts</p>
-                <p className="mt-0.5 text-[11px] text-muted">
-                  {mode === 'duo'
-                    ? 'Synced pose ideas across both cameras'
-                    : 'Playful pose cue before every shutter'}
-                </p>
-              </div>
+            {/* Segmented Tab Bar */}
+            <div
+              role="tablist"
+              aria-label="Booth settings sections"
+              className="grid grid-cols-3 gap-1 rounded-full border border-line bg-subtle p-1"
+            >
               <button
                 type="button"
-                role="switch"
-                aria-checked={settings.posePrompts}
-                onClick={() =>
-                  onUpdateSettings({ posePrompts: !settings.posePrompts })
-                }
-                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-300 ease-spring ${
-                  settings.posePrompts ? 'bg-coral' : 'bg-ink/20'
+                role="tab"
+                id="booth-tab-setup"
+                aria-selected={activeTab === 'setup'}
+                aria-controls="booth-panel-setup"
+                onClick={() => setActiveTab('setup')}
+                className={`rounded-full px-2.5 py-2 text-xs font-medium whitespace-nowrap transition-[background-color,color] duration-300 ease-spring ${
+                  activeTab === 'setup'
+                    ? 'bg-ink text-canvas'
+                    : 'text-muted hover:text-ink'
                 }`}
               >
-                <span
-                  className={`inline-block h-4.5 w-4.5 rounded-full bg-ivory transition-transform duration-300 ease-spring ${
-                    settings.posePrompts ? 'translate-x-5.5' : 'translate-x-1'
-                  }`}
-                />
+                Setup
+              </button>
+
+              <button
+                type="button"
+                role="tab"
+                id="booth-tab-look"
+                aria-selected={activeTab === 'look'}
+                aria-controls="booth-panel-look"
+                onClick={() => setActiveTab('look')}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-full px-2.5 py-2 text-xs font-medium whitespace-nowrap transition-[background-color,color] duration-300 ease-spring ${
+                  activeTab === 'look'
+                    ? 'bg-ink text-canvas'
+                    : 'text-muted hover:text-ink'
+                }`}
+              >
+                <span>Look &amp; AR</span>
+                {activeLookCount > 0 && (
+                  <span
+                    className={`inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 font-mono text-[10px] leading-none font-semibold ${
+                      activeTab === 'look'
+                        ? 'bg-accent text-[#FAFAFA]'
+                        : 'bg-accent/15 text-accent-fg'
+                    }`}
+                  >
+                    {activeLookCount}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                role="tab"
+                id="booth-tab-tag"
+                aria-selected={activeTab === 'tag'}
+                aria-controls="booth-panel-tag"
+                onClick={() => setActiveTab('tag')}
+                className={`rounded-full px-2.5 py-2 text-xs font-medium whitespace-nowrap transition-[background-color,color] duration-300 ease-spring ${
+                  activeTab === 'tag'
+                    ? 'bg-ink text-canvas'
+                    : 'text-muted hover:text-ink'
+                }`}
+              >
+                Tag &amp; Prompts
               </button>
             </div>
 
-            {/* Virtual Split-Scene Picker + AI Background Cutout */}
-            <div className="border-t border-ink/[0.06] pt-5">
-              <div className="flex items-center justify-between">
-                <h2 className="font-mono text-[10px] font-semibold tracking-[0.22em] text-muted uppercase">
-                  Virtual Split-Scene
-                </h2>
-                <span className="text-[11px] font-medium text-ink">
-                  {sceneDef.name}
-                </span>
-              </div>
+            {/* TAB 1: SETUP */}
+            {activeTab === 'setup' && (
+              <div
+                id="booth-panel-setup"
+                role="tabpanel"
+                aria-labelledby="booth-tab-setup"
+                className="space-y-5"
+              >
+                {/* Booth Style Pills */}
+                <div>
+                  <div className="flex items-center justify-between">
+                    <h2 className="font-mono text-[10px] font-semibold tracking-[0.22em] text-muted uppercase">
+                      Booth Style
+                    </h2>
+                    <span className="text-xs font-medium text-ink">
+                      {styleDef.name}
+                    </span>
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {BOOTH_STYLES.filter(
+                      (s) => mode === 'solo' || s.id !== 'upload'
+                    ).map((style) => {
+                      const active = settings.style === style.id;
+                      return (
+                        <button
+                          key={style.id}
+                          type="button"
+                          onClick={() => handleSelectStyle(style.id)}
+                          className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium whitespace-nowrap transition-[transform,background-color,color,border-color] duration-300 ease-spring active:scale-[0.98] ${
+                            active
+                              ? 'border-ink bg-ink text-canvas'
+                              : 'border-line bg-subtle text-ink hover:border-line-strong'
+                          }`}
+                        >
+                          <span
+                            className="h-2.5 w-2.5 rounded-full ring-1 ring-white/40"
+                            style={{ backgroundColor: style.accent }}
+                          />
+                          <span>{style.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
 
-              <div className="mt-3 grid grid-cols-2 gap-2">
-                {SPLIT_SCENES.map((scene) => {
-                  const active = settings.splitScene === scene.id;
-                  return (
+                {/* Strip Layout Picker */}
+                <div className="border-t border-line pt-5">
+                  <h2 className="font-mono text-[10px] font-semibold tracking-[0.22em] text-muted uppercase">
+                    Strip Layout
+                  </h2>
+                  <div className="mt-3 grid grid-cols-3 gap-2">
+                    {LAYOUT_OPTIONS.map((opt) => {
+                      const active = settings.layout === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => onUpdateSettings({ layout: opt.id })}
+                          className={`flex flex-col items-center gap-1.5 rounded-2xl border px-2 py-2.5 text-center transition-[transform,background-color,color,border-color] duration-300 ease-spring active:scale-[0.98] ${
+                            active
+                              ? 'border-accent/55 bg-accent/10 text-ink'
+                              : 'border-line bg-subtle text-muted hover:border-line-strong hover:text-ink'
+                          }`}
+                        >
+                          <LayoutMiniIcon layout={opt.id} active={active} />
+                          <span className="font-mono text-[11px] font-semibold whitespace-nowrap">
+                            {opt.label}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Capture Mode & Countdown */}
+                <div className="grid grid-cols-2 gap-3 border-t border-line pt-5">
+                  <div>
+                    <h2 className="font-mono text-[10px] font-semibold tracking-[0.22em] text-muted uppercase">
+                      Capture Mode
+                    </h2>
+                    <div className="mt-2.5 grid grid-cols-2 gap-1 rounded-full border border-line bg-subtle p-1">
+                      {(
+                        [
+                          { id: '6-pick-4', label: '6-Pick-4' },
+                          { id: 'direct', label: 'Direct' },
+                        ] as Array<{ id: CaptureMode; label: string }>
+                      ).map((item) => {
+                        const active = settings.captureMode === item.id;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() =>
+                              onUpdateSettings({ captureMode: item.id })
+                            }
+                            className={`rounded-full px-2 py-1.5 text-xs font-medium whitespace-nowrap transition-[background-color,color] duration-300 ease-spring ${
+                              active
+                                ? 'bg-ink text-canvas'
+                                : 'text-muted hover:text-ink'
+                            }`}
+                          >
+                            {item.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <h2 className="font-mono text-[10px] font-semibold tracking-[0.22em] text-muted uppercase">
+                      Countdown
+                    </h2>
+                    <div className="mt-2.5 grid grid-cols-2 gap-1 rounded-full border border-line bg-subtle p-1">
+                      {([3, 5] as const).map((sec) => {
+                        const active = settings.countdownSec === sec;
+                        return (
+                          <button
+                            key={sec}
+                            type="button"
+                            onClick={() =>
+                              onUpdateSettings({ countdownSec: sec })
+                            }
+                            className={`rounded-full px-2 py-1.5 font-mono text-xs font-medium whitespace-nowrap transition-[background-color,color] duration-300 ease-spring ${
+                              active
+                                ? 'bg-ink text-canvas'
+                                : 'text-muted hover:text-ink'
+                            }`}
+                          >
+                            {sec}s
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 2: LOOK & AR */}
+            {activeTab === 'look' && (
+              <div
+                id="booth-panel-look"
+                role="tabpanel"
+                aria-labelledby="booth-tab-look"
+                className="space-y-5"
+              >
+                {/* AR Face Props Selector */}
+                {onSelectFaceProp && (
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <h2 className="font-mono text-[10px] font-semibold tracking-[0.22em] text-muted uppercase">
+                        AR Face Props
+                      </h2>
+                      <span className="text-[11px] font-medium text-ink">
+                        {facePropDef.name}
+                      </span>
+                    </div>
+                    <div className="mt-3 flex flex-wrap gap-1.5">
+                      {FACE_PROPS.map((prop) => {
+                        const active = faceProp === prop.id;
+                        return (
+                          <button
+                            key={prop.id}
+                            type="button"
+                            onClick={() => onSelectFaceProp(prop.id)}
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-[transform,background-color,color,border-color] duration-300 ease-spring active:scale-[0.98] ${
+                              active
+                                ? 'border-ink bg-ink text-canvas'
+                                : 'border-line bg-subtle text-ink hover:border-line-strong'
+                            }`}
+                          >
+                            <span
+                              className="h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-white/40"
+                              style={{ backgroundColor: prop.swatch }}
+                            />
+                            <span>{prop.name}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {faceProp !== 'none' &&
+                      faceLandmarkerStatus === 'loading' && (
+                        <p className="mt-2.5 flex items-center gap-1.5 font-mono text-[11px] text-muted">
+                          <CircleNotch
+                            size={13}
+                            weight="light"
+                            className="animate-spin text-accent-fg"
+                          />
+                          <span>Loading lightweight face tracker…</span>
+                        </p>
+                      )}
+                    {faceProp !== 'none' &&
+                      faceLandmarkerStatus === 'unavailable' && (
+                        <p className="mt-2.5 font-mono text-[11px] text-accent-fg">
+                          AR face props aren’t available in this browser.
+                        </p>
+                      )}
+                  </div>
+                )}
+
+                {/* Pose Alignment Guide Selector */}
+                <div
+                  className={
+                    onSelectFaceProp ? 'border-t border-line pt-5' : undefined
+                  }
+                >
+                  <div className="flex items-center justify-between">
+                    <h2 className="font-mono text-[10px] font-semibold tracking-[0.22em] text-muted uppercase">
+                      {mode === 'duo'
+                        ? 'Duo Pose Guide'
+                        : 'Pose Alignment Guide'}
+                    </h2>
+                    <span className="text-[11px] font-medium text-ink">
+                      {poseGuideDef.name}
+                    </span>
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {POSE_GUIDES.map((guide) => {
+                      const active = settings.poseGuide === guide.id;
+                      return (
+                        <button
+                          key={guide.id}
+                          type="button"
+                          onClick={() =>
+                            onUpdateSettings({ poseGuide: guide.id })
+                          }
+                          className={`inline-flex items-center rounded-full border px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-[transform,background-color,color,border-color] duration-300 ease-spring active:scale-[0.98] ${
+                            active
+                              ? 'border-ink bg-ink text-canvas'
+                              : 'border-line bg-subtle text-ink hover:border-line-strong'
+                          }`}
+                        >
+                          {guide.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {settings.poseGuide !== 'none' && (
+                    <p className="mt-2 text-[11px] text-muted">
+                      {poseGuideDef.hint}. Viewfinder only, never stamped on
+                      photos.
+                    </p>
+                  )}
+                </div>
+
+                {/* Virtual Split-Scene Picker + AI Background Cutout */}
+                <div className="border-t border-line pt-5">
+                  <div className="flex items-center justify-between">
+                    <h2 className="font-mono text-[10px] font-semibold tracking-[0.22em] text-muted uppercase">
+                      Virtual Split-Scene
+                    </h2>
+                    <span className="text-[11px] font-medium text-ink">
+                      {sceneDef.name}
+                    </span>
+                  </div>
+
+                  <div className="mt-3 grid grid-cols-2 gap-2">
+                    {SPLIT_SCENES.map((scene) => {
+                      const active = settings.splitScene === scene.id;
+                      return (
+                        <button
+                          key={scene.id}
+                          type="button"
+                          onClick={() =>
+                            onUpdateSettings({
+                              splitScene: scene.id,
+                              useAiBg:
+                                scene.id === 'none' ? false : settings.useAiBg,
+                            })
+                          }
+                          className={`flex items-center gap-2.5 rounded-2xl border px-3 py-2 text-left text-xs font-medium transition-[transform,background-color,color,border-color] duration-300 ease-spring active:scale-[0.98] ${
+                            active
+                              ? 'border-accent/55 bg-accent/10 text-ink'
+                              : 'border-line bg-subtle text-muted hover:border-line-strong hover:text-ink'
+                          }`}
+                        >
+                          <span
+                            className="h-4 w-4 shrink-0 rounded-full ring-1 ring-ink/15"
+                            style={{
+                              background: `linear-gradient(135deg, ${scene.previewColors[0]} 0%, ${scene.previewColors[1]} 65%, ${scene.previewColors[2]} 100%)`,
+                            }}
+                          />
+                          <span className="truncate">{scene.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* AI Background Cutout Toggle */}
+                  <div className="mt-3 rounded-2xl border border-line bg-subtle px-4 py-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <p className="flex items-center gap-1.5 text-xs font-semibold text-ink">
+                          <Sparkle
+                            size={14}
+                            weight="light"
+                            className="text-accent-fg"
+                          />
+                          <span>AI Background Cutout</span>
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-muted">
+                          {settings.splitScene === 'none'
+                            ? 'Choose a virtual scene above to enable cutout'
+                            : 'Places you directly inside the chosen backdrop'}
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={settings.useAiBg}
+                        disabled={settings.splitScene === 'none'}
+                        onClick={() =>
+                          onUpdateSettings({ useAiBg: !settings.useAiBg })
+                        }
+                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-300 ease-spring disabled:cursor-not-allowed disabled:opacity-40 ${
+                          settings.useAiBg ? 'bg-accent' : 'bg-ink/20'
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-4.5 w-4.5 rounded-full bg-[#FAFAFA] transition-transform duration-300 ease-spring ${
+                            settings.useAiBg ? 'translate-x-5.5' : 'translate-x-1'
+                          }`}
+                        />
+                      </button>
+                    </div>
+
+                    {settings.useAiBg && segmenterStatus === 'loading' && (
+                      <p className="mt-2.5 flex items-center gap-1.5 font-mono text-[11px] text-muted">
+                        <CircleNotch
+                          size={13}
+                          weight="light"
+                          className="animate-spin text-accent-fg"
+                        />
+                        <span>
+                          Downloading lightweight MediaPipe selfie model…
+                        </span>
+                      </p>
+                    )}
+
+                    {settings.useAiBg && segmenterStatus === 'unavailable' && (
+                      <p className="mt-2.5 font-mono text-[11px] text-accent-fg">
+                        AI cutout isn’t available in this browser. Falling back
+                        smoothly to split-screen tint.
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 3: TAG & PROMPTS */}
+            {activeTab === 'tag' && (
+              <div
+                id="booth-panel-tag"
+                role="tabpanel"
+                aria-labelledby="booth-tab-tag"
+                className="space-y-5"
+              >
+                {/* Studio Tag: Name & City Identity */}
+                {onUpdateProfile && (
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <h2 className="font-mono text-[10px] font-semibold tracking-[0.22em] text-muted uppercase">
+                        Your Studio Tag
+                      </h2>
+                      <span className="font-mono text-[10px] text-muted">
+                        {mode === 'duo' ? 'Live-synced' : 'Auto-titles strip'}
+                      </span>
+                    </div>
+                    <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div className="flex flex-col gap-1.5">
+                        <label
+                          htmlFor="koma-identity-name"
+                          className="text-xs font-medium text-ink"
+                        >
+                          Your Name
+                        </label>
+                        <input
+                          id="koma-identity-name"
+                          type="text"
+                          maxLength={32}
+                          value={userName}
+                          onChange={(e) =>
+                            onUpdateProfile({
+                              name: e.target.value,
+                              city: userCity,
+                            })
+                          }
+                          placeholder="e.g. Mina"
+                          className="w-full rounded-xl border border-line-strong bg-subtle px-3 py-2 text-xs font-medium text-ink transition-colors duration-300 ease-spring placeholder:text-muted focus:border-accent focus:bg-surface focus:outline-none"
+                        />
+                      </div>
+                      <div className="flex flex-col gap-1.5">
+                        <label
+                          htmlFor="koma-identity-city"
+                          className="text-xs font-medium text-ink"
+                        >
+                          City
+                        </label>
+                        <input
+                          id="koma-identity-city"
+                          type="text"
+                          maxLength={32}
+                          value={userCity}
+                          onChange={(e) =>
+                            onUpdateProfile({
+                              name: userName,
+                              city: e.target.value,
+                            })
+                          }
+                          placeholder="e.g. Seoul"
+                          className="w-full rounded-xl border border-line-strong bg-subtle px-3 py-2 text-xs font-medium text-ink transition-colors duration-300 ease-spring placeholder:text-muted focus:border-accent focus:bg-surface focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Pose Prompts Toggle */}
+                <div
+                  className={
+                    onUpdateProfile ? 'border-t border-line pt-5' : undefined
+                  }
+                >
+                  <div className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-subtle px-4 py-3">
+                    <div>
+                      <p className="text-xs font-semibold text-ink">
+                        Pose Prompts
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-muted">
+                        {mode === 'duo'
+                          ? 'Synced pose ideas across both cameras'
+                          : 'Playful pose cue before every shutter'}
+                      </p>
+                    </div>
                     <button
-                      key={scene.id}
                       type="button"
+                      role="switch"
+                      aria-checked={settings.posePrompts}
                       onClick={() =>
-                        onUpdateSettings({
-                          splitScene: scene.id,
-                          useAiBg:
-                            scene.id === 'none' ? false : settings.useAiBg,
-                        })
+                        onUpdateSettings({ posePrompts: !settings.posePrompts })
                       }
-                      className={`flex items-center gap-2.5 rounded-2xl px-3 py-2 text-left text-xs font-medium transition-[transform,background-color,color,box-shadow] duration-300 ease-spring active:scale-[0.98] ${
-                        active
-                          ? 'bg-coral/[0.09] text-ink ring-1 ring-coral/55'
-                          : 'bg-cream/60 text-muted ring-1 ring-ink/[0.06] hover:bg-cream hover:text-ink'
+                      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-300 ease-spring ${
+                        settings.posePrompts ? 'bg-accent' : 'bg-ink/20'
                       }`}
                     >
                       <span
-                        className="h-4 w-4 shrink-0 rounded-full ring-1 ring-ink/15"
-                        style={{
-                          background: `linear-gradient(135deg, ${scene.previewColors[0]} 0%, ${scene.previewColors[1]} 65%, ${scene.previewColors[2]} 100%)`,
-                        }}
+                        className={`inline-block h-4.5 w-4.5 rounded-full bg-[#FAFAFA] transition-transform duration-300 ease-spring ${
+                          settings.posePrompts
+                            ? 'translate-x-5.5'
+                            : 'translate-x-1'
+                        }`}
                       />
-                      <span className="truncate">{scene.name}</span>
                     </button>
-                  );
-                })}
-              </div>
-
-              {/* AI Background Cutout Toggle */}
-              <div className="mt-3 rounded-2xl bg-cream/70 px-4 py-3 ring-1 ring-ink/[0.06]">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <p className="flex items-center gap-1.5 text-xs font-semibold text-ink">
-                      <Sparkle
-                        size={14}
-                        weight="light"
-                        className="text-brass"
-                      />
-                      <span>AI Background Cutout</span>
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-muted">
-                      {settings.splitScene === 'none'
-                        ? 'Choose a virtual scene above to enable cutout'
-                        : 'Places you directly inside the chosen backdrop'}
-                    </p>
                   </div>
-
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={settings.useAiBg}
-                    disabled={settings.splitScene === 'none'}
-                    onClick={() =>
-                      onUpdateSettings({ useAiBg: !settings.useAiBg })
-                    }
-                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-300 ease-spring disabled:cursor-not-allowed disabled:opacity-40 ${
-                      settings.useAiBg ? 'bg-coral' : 'bg-ink/20'
-                    }`}
-                  >
-                    <span
-                      className={`inline-block h-4.5 w-4.5 rounded-full bg-ivory transition-transform duration-300 ease-spring ${
-                        settings.useAiBg ? 'translate-x-5.5' : 'translate-x-1'
-                      }`}
-                    />
-                  </button>
                 </div>
-
-                {settings.useAiBg && segmenterStatus === 'loading' && (
-                  <p className="mt-2.5 flex items-center gap-1.5 font-mono text-[11px] text-muted">
-                    <CircleNotch
-                      size={13}
-                      weight="light"
-                      className="animate-spin text-brass"
-                    />
-                    <span>Downloading lightweight MediaPipe selfie model…</span>
-                  </p>
-                )}
-
-                {settings.useAiBg && segmenterStatus === 'unavailable' && (
-                  <p className="mt-2.5 font-mono text-[11px] text-coral">
-                    AI cutout isn’t available in this browser — falling back
-                    smoothly to split-screen tint.
-                  </p>
-                )}
               </div>
-            </div>
+            )}
           </BezelCard>
         </Reveal>
       </div>
@@ -1275,8 +1395,8 @@ function LayoutMiniIcon({
   layout: LayoutId;
   active: boolean;
 }) {
-  const cell = active ? 'bg-coral/85' : 'bg-ink/22';
-  const frame = active ? 'ring-coral/40' : 'ring-ink/18';
+  const cell = active ? 'bg-accent' : 'bg-ink/25';
+  const frame = active ? 'ring-accent/45' : 'ring-ink/20';
 
   if (layout === 'strip-1x4') {
     return (

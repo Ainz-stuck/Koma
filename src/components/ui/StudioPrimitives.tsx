@@ -15,7 +15,7 @@ function cx(...classes: Array<string | false | null | undefined>): string {
   return classes.filter(Boolean).join(' ');
 }
 
-/* ── BezelCard (Double-Bezel / Doppelrand Enclosure) ──────────────────────── */
+/* BezelCard: Crisp single-border architectural card */
 
 type BezelVariant = 'light' | 'cream' | 'dark';
 type BezelRadius = 'xl' | '2xl';
@@ -31,29 +31,16 @@ export interface BezelCardProps
   as?: BezelElement;
 }
 
-const BEZEL_OUTER_RADIUS: Record<BezelRadius, string> = {
-  xl: 'rounded-[1.75rem]',
-  '2xl': 'rounded-[2rem]',
+const BEZEL_RADIUS: Record<BezelRadius, string> = {
+  xl: 'rounded-xl',
+  '2xl': 'rounded-2xl',
 };
 
-const BEZEL_INNER_RADIUS: Record<BezelRadius, string> = {
-  xl: 'rounded-[calc(1.75rem-0.375rem)]',
-  '2xl': 'rounded-[calc(2rem-0.375rem)]',
-};
-
-const BEZEL_OUTER_VARIANT: Record<BezelVariant, string> = {
-  light: 'bg-ink/[0.035] ring-1 ring-ink/[0.06]',
-  cream: 'bg-ink/[0.035] ring-1 ring-ink/[0.06]',
-  dark: 'bg-ivory/[0.045] ring-1 ring-ivory/[0.09]',
-};
-
-const BEZEL_INNER_VARIANT: Record<BezelVariant, string> = {
+const BEZEL_VARIANT: Record<BezelVariant, string> = {
   light:
-    'bg-ivory text-ink ring-1 ring-ink/[0.05] shadow-[inset_0_1px_1px_rgba(255,255,255,0.9),0_24px_60px_-24px_rgba(22,19,17,0.14),0_4px_16px_-6px_rgba(22,19,17,0.06)]',
-  cream:
-    'bg-cream text-ink ring-1 ring-ink/[0.05] shadow-[inset_0_1px_1px_rgba(255,255,255,0.85),0_20px_50px_-24px_rgba(22,19,17,0.12),0_4px_14px_-6px_rgba(22,19,17,0.05)]',
-  dark:
-    'bg-[#161310] text-ivory ring-1 ring-ivory/[0.06] shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_24px_60px_-24px_rgba(13,11,9,0.28)]',
+    'border border-line bg-surface text-ink shadow-[0_1px_2px_rgba(17,17,19,0.04)] dark:shadow-none',
+  cream: 'border border-line bg-subtle text-ink',
+  dark: 'border border-white/10 bg-[#161619] text-[#F5F5F7]',
 };
 
 export function BezelCard({
@@ -67,29 +54,19 @@ export function BezelCard({
 }: BezelCardProps) {
   return (
     <Tag
-      className={cx(
-        'p-1.5',
-        BEZEL_OUTER_RADIUS[radius],
-        BEZEL_OUTER_VARIANT[variant],
-        className
-      )}
+      className={cx(BEZEL_RADIUS[radius], BEZEL_VARIANT[variant], className)}
       {...rest}
     >
-      <div
-        className={cx(
-          'h-full w-full',
-          BEZEL_INNER_RADIUS[radius],
-          BEZEL_INNER_VARIANT[variant],
-          innerClassName
-        )}
-      >
-        {children}
-      </div>
+      {innerClassName ? (
+        <div className={cx('h-full w-full', innerClassName)}>{children}</div>
+      ) : (
+        children
+      )}
     </Tag>
   );
 }
 
-/* ── IslandButton & IslandLink (Button-in-Button Magnetic Pill CTAs) ──────── */
+/* IslandButton & IslandLink: Tactile pill CTAs */
 
 type IslandVariant = 'coral' | 'ink' | 'light' | 'dark';
 type IslandSize = 'sm' | 'md' | 'lg';
@@ -110,21 +87,19 @@ export type IslandLinkProps = IslandVisualProps &
   Omit<ComponentProps<typeof Link>, 'children' | 'className'>;
 
 const ISLAND_VARIANT: Record<IslandVariant, string> = {
-  coral:
-    'bg-coral text-ivory shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_18px_36px_-16px_rgba(217,75,56,0.45)] hover:bg-coral-dark',
-  ink:
-    'bg-ink text-ivory shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_18px_36px_-18px_rgba(22,19,17,0.28)] hover:bg-[#24201c]',
+  coral: 'bg-accent text-[#FAFAFA] hover:bg-accent-hover',
+  ink: 'bg-ink text-canvas hover:bg-ink/90',
   light:
-    'bg-ivory text-ink ring-1 ring-ink/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_14px_30px_-18px_rgba(22,19,17,0.16)] hover:bg-cream',
+    'bg-surface text-ink border border-line-strong hover:bg-subtle',
   dark:
-    'bg-ivory/[0.08] text-ivory ring-1 ring-ivory/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] hover:bg-ivory/[0.14]',
+    'bg-white/[0.08] text-[#F5F5F7] border border-white/[0.14] hover:bg-white/[0.14]',
 };
 
 const ISLAND_WELL_VARIANT: Record<IslandVariant, string> = {
-  coral: 'bg-ivory/18 text-ivory',
-  ink: 'bg-ivory/12 text-ivory',
+  coral: 'bg-white/20 text-[#FAFAFA]',
+  ink: 'bg-canvas/15 text-canvas',
   light: 'bg-ink/[0.06] text-ink',
-  dark: 'bg-ivory/[0.12] text-ivory',
+  dark: 'bg-white/[0.12] text-[#F5F5F7]',
 };
 
 const ISLAND_SIZE_WITH_ICON: Record<IslandSize, string> = {
@@ -152,9 +127,9 @@ function getIslandClasses(
   className?: string
 ): string {
   return cx(
-    'group inline-flex items-center justify-center rounded-full font-medium select-none',
-    'transition-[transform,background-color,color,box-shadow] duration-700 ease-[cubic-bezier(0.32,0.72,0,1)]',
-    'active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/40',
+    'group inline-flex items-center justify-center whitespace-nowrap rounded-full font-medium select-none',
+    'transition-[transform,background-color,color,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.32,0.72,0,1)]',
+    'active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50',
     'disabled:pointer-events-none disabled:opacity-45',
     ISLAND_VARIANT[variant],
     hasIcon ? ISLAND_SIZE_WITH_ICON[size] : ISLAND_SIZE_PLAIN[size],
@@ -187,7 +162,7 @@ function IslandInner({
         <span
           className={cx(
             'inline-flex shrink-0 items-center justify-center rounded-full',
-            'transition-transform duration-700 ease-[cubic-bezier(0.32,0.72,0,1)]',
+            'transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]',
             'group-hover:translate-x-0.5 group-hover:-translate-y-[1px] group-hover:scale-105',
             ISLAND_WELL_SIZE[size],
             ISLAND_WELL_VARIANT[variant]
@@ -254,34 +229,38 @@ export function IslandLink({
   );
 }
 
-/* ── Eyebrow (Microscopic Pill Tag) ───────────────────────────────────────── */
+/* Eyebrow: Editorial pill label */
 
 export interface EyebrowProps {
   children: ReactNode;
   tone?: 'light' | 'dark';
+  /** Accepted for compatibility; decorative dots are off by default. Use `live` for semantic live status. */
   dot?: boolean;
+  live?: boolean;
   className?: string;
 }
 
 export function Eyebrow({
   children,
   tone = 'light',
-  dot = false,
+  dot: _dot = false,
+  live = false,
   className,
 }: EyebrowProps) {
+  void _dot;
   return (
     <span
       className={cx(
         'inline-flex items-center gap-2 rounded-full px-3.5 py-1 font-mono text-[10px] font-medium uppercase tracking-[0.22em]',
         tone === 'dark'
-          ? 'bg-ivory/[0.07] text-ivory/80 ring-1 ring-ivory/[0.12]'
-          : 'bg-cream/90 text-muted ring-1 ring-ink/[0.08]',
+          ? 'border border-white/[0.12] bg-white/[0.08] text-[#F5F5F7]/80'
+          : 'border border-line bg-subtle text-muted',
         className
       )}
     >
-      {dot ? (
+      {live ? (
         <span
-          className="h-1.5 w-1.5 shrink-0 rounded-full bg-coral"
+          className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent"
           aria-hidden="true"
         />
       ) : null}
@@ -290,7 +269,7 @@ export function Eyebrow({
   );
 }
 
-/* ── Reveal (IntersectionObserver Scroll-Entry Choreography) ──────────────── */
+/* Reveal: IntersectionObserver scroll-entry choreography (transform + opacity only) */
 
 export interface RevealProps {
   children: ReactNode;
@@ -338,10 +317,8 @@ export function Reveal({ children, delayMs = 0, className }: RevealProps) {
       ref={ref}
       style={delayMs > 0 ? { transitionDelay: `${delayMs}ms` } : undefined}
       className={cx(
-        'koma-reveal transition-[transform,opacity,filter] duration-[800ms] ease-[cubic-bezier(0.32,0.72,0,1)]',
-        visible
-          ? 'translate-y-0 opacity-100 blur-0'
-          : 'translate-y-10 opacity-0 blur-[4px]',
+        'koma-reveal transition-[transform,opacity] duration-500 ease-[cubic-bezier(0.32,0.72,0,1)]',
+        visible ? 'translate-y-0 opacity-100' : 'translate-y-6 opacity-0',
         className
       )}
     >

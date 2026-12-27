@@ -330,7 +330,7 @@ export function StripEditorDock({
         <div
           role="tablist"
           aria-label="Strip editor tools"
-          className="grid grid-cols-5 gap-1 border-b border-ink/[0.06] bg-cream/70 p-2"
+          className="grid grid-cols-5 gap-1 border-b border-line bg-subtle p-2"
         >
           {DOCK_TABS.map((tab) => {
             const Icon = tab.icon;
@@ -342,10 +342,10 @@ export function StripEditorDock({
                 role="tab"
                 aria-selected={isActive}
                 onClick={() => onSelectTab(tab.id)}
-                className={`flex flex-col items-center justify-center gap-1 rounded-2xl py-2.5 text-[11px] font-medium transition-[background-color,color,box-shadow,transform] duration-500 ease-spring active:scale-[0.97] ${
+                className={`flex flex-col items-center justify-center gap-1 rounded-xl py-2.5 text-[11px] font-medium transition-[background-color,color,box-shadow,transform] duration-500 ease-spring active:scale-[0.97] ${
                   isActive
-                    ? 'bg-ink text-ivory shadow-[0_12px_24px_-12px_rgba(22,19,17,0.38)]'
-                    : 'text-muted hover:bg-ivory/90 hover:text-ink'
+                    ? 'bg-ink text-canvas shadow-sm'
+                    : 'text-muted hover:bg-surface hover:text-ink'
                 }`}
               >
                 <Icon weight="light" className="h-4 w-4" />
@@ -377,10 +377,10 @@ export function StripEditorDock({
                             layout: opt.id,
                           })
                         }
-                        className={`flex flex-col items-center justify-center rounded-2xl px-2 py-2.5 text-center ring-1 transition-[background-color,color,box-shadow,transform] duration-500 ease-spring active:scale-[0.98] ${
+                        className={`flex flex-col items-center justify-center rounded-2xl border px-2 py-2.5 text-center transition-[background-color,color,border-color,transform] duration-500 ease-spring active:scale-[0.98] ${
                           active
-                            ? 'bg-ink text-ivory ring-ink shadow-[0_12px_24px_-14px_rgba(22,19,17,0.4)]'
-                            : 'bg-cream/55 text-ink ring-ink/[0.08] hover:bg-cream hover:ring-ink/[0.18]'
+                            ? 'border-ink bg-ink text-canvas'
+                            : 'border-line bg-subtle text-ink hover:border-line-strong hover:bg-surface'
                         }`}
                       >
                         <span className="whitespace-nowrap font-mono text-xs font-semibold">
@@ -388,7 +388,7 @@ export function StripEditorDock({
                         </span>
                         <span
                           className={`mt-0.5 whitespace-nowrap text-[10px] ${
-                            active ? 'text-ivory/80' : 'text-muted'
+                            active ? 'text-canvas/75' : 'text-muted'
                           }`}
                         >
                           {opt.sub}
@@ -419,15 +419,15 @@ export function StripEditorDock({
                             customFrameColor: undefined,
                           })
                         }
-                        className={`flex items-center gap-2.5 rounded-2xl p-2.5 text-left ring-1 transition-[background-color,box-shadow,transform] duration-500 ease-spring active:scale-[0.98] ${
+                        className={`flex items-center gap-2.5 rounded-2xl border p-2.5 text-left transition-[background-color,border-color,transform] duration-500 ease-spring active:scale-[0.98] ${
                           active
-                            ? 'bg-coral/[0.07] ring-coral/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.8)]'
-                            : 'bg-cream/45 ring-ink/[0.07] hover:bg-cream/85 hover:ring-ink/[0.16]'
+                            ? 'border-accent/70 bg-accent/10'
+                            : 'border-line bg-subtle hover:border-line-strong hover:bg-surface'
                         }`}
                       >
                         <span
                           style={getFramePreviewStyle(theme)}
-                          className="h-9 w-9 shrink-0 rounded-xl ring-1 ring-ink/[0.12]"
+                          className="h-9 w-9 shrink-0 rounded-xl border border-line-strong"
                         />
                         <div className="min-w-0">
                           <div className="truncate text-xs font-semibold text-ink">
@@ -443,7 +443,7 @@ export function StripEditorDock({
                 </div>
               </div>
 
-              <div className="rounded-2xl bg-cream/60 p-4 ring-1 ring-ink/[0.06]">
+              <div className="rounded-2xl border border-line bg-subtle p-4">
                 <div className="flex items-center justify-between gap-2">
                   <label
                     htmlFor="custom-frame-color"
@@ -461,7 +461,7 @@ export function StripEditorDock({
                           customFrameColor: undefined,
                         })
                       }
-                      className="font-mono text-[10px] font-medium tracking-wider text-coral uppercase transition-opacity duration-300 ease-spring hover:opacity-75"
+                      className="font-mono text-[10px] font-medium tracking-wider text-accent-fg uppercase transition-opacity duration-300 ease-spring hover:opacity-75"
                     >
                       Reset
                     </button>
@@ -469,7 +469,7 @@ export function StripEditorDock({
                 </div>
 
                 <div className="mt-3 flex flex-wrap items-center gap-2.5">
-                  <label className="relative flex h-8 w-8 cursor-pointer items-center justify-center overflow-hidden rounded-full bg-ivory ring-1 ring-ink/[0.16] transition-transform duration-500 ease-spring hover:scale-110">
+                  <label className="relative flex h-8 w-8 cursor-pointer items-center justify-center overflow-hidden rounded-full border border-line-strong bg-surface transition-transform duration-500 ease-spring hover:scale-110">
                     <input
                       id="custom-frame-color"
                       type="color"
@@ -508,10 +508,10 @@ export function StripEditorDock({
                           })
                         }
                         style={{ backgroundColor: hex }}
-                        className={`h-7 w-7 rounded-full ring-1 transition-transform duration-500 ease-spring hover:scale-110 ${
+                        className={`h-7 w-7 rounded-full transition-transform duration-500 ease-spring hover:scale-110 ${
                           active
-                            ? 'scale-110 ring-2 ring-coral ring-offset-2 ring-offset-cream'
-                            : 'ring-ink/[0.18]'
+                            ? 'scale-110 ring-2 ring-accent ring-offset-2 ring-offset-subtle'
+                            : 'border border-line-strong'
                         }`}
                       />
                     );
@@ -538,10 +538,10 @@ export function StripEditorDock({
                         onClick={() =>
                           commitPatch({ type: 'set-filter', filter: f.id })
                         }
-                        className={`group overflow-hidden rounded-2xl text-left ring-1 transition-[box-shadow,transform] duration-500 ease-spring active:scale-[0.98] ${
+                        className={`group overflow-hidden rounded-2xl border text-left transition-[border-color,transform] duration-500 ease-spring active:scale-[0.98] ${
                           active
-                            ? 'ring-coral/70 shadow-[0_14px_28px_-16px_rgba(217,75,56,0.35)]'
-                            : 'ring-ink/[0.08] hover:ring-ink/[0.2]'
+                            ? 'border-accent/80'
+                            : 'border-line hover:border-line-strong'
                         }`}
                       >
                         <div className="relative h-16 w-full overflow-hidden bg-darkroom">
@@ -556,7 +556,7 @@ export function StripEditorDock({
                           ) : (
                             <div
                               style={{ filter: f.cssFilter }}
-                              className="h-full w-full bg-gradient-to-br from-cream via-brass/40 to-coral/50"
+                              className="h-full w-full bg-gradient-to-br from-subtle via-accent/25 to-accent/50"
                             />
                           )}
                           {f.overlayColor && (
@@ -569,15 +569,15 @@ export function StripEditorDock({
                         <div
                           className={`flex items-center justify-between px-3 py-2 text-xs font-medium ${
                             active
-                              ? 'bg-coral/[0.08] text-ink'
-                              : 'bg-cream/55 text-ink'
+                              ? 'bg-accent/10 text-ink'
+                              : 'bg-subtle text-ink'
                           }`}
                         >
                           <span className="truncate">{f.name}</span>
                           {active && (
                             <Check
                               weight="light"
-                              className="h-3.5 w-3.5 shrink-0 text-coral"
+                              className="h-3.5 w-3.5 shrink-0 text-accent-fg"
                             />
                           )}
                         </div>
@@ -588,10 +588,10 @@ export function StripEditorDock({
               </div>
 
               {/* Film Grain Toggle */}
-              <div className="flex items-center justify-between rounded-2xl bg-cream/65 px-4 py-3.5 ring-1 ring-ink/[0.06]">
+              <div className="flex items-center justify-between rounded-2xl border border-line bg-subtle px-4 py-3.5">
                 <div>
                   <div className="flex items-center gap-1.5 text-sm font-medium text-ink">
-                    <Sparkle weight="light" className="h-4 w-4 text-brass" />
+                    <Sparkle weight="light" className="h-4 w-4 text-accent-fg" />
                     <span>35mm Film Grain</span>
                   </div>
                   <p className="mt-0.5 text-xs text-muted">
@@ -606,11 +606,11 @@ export function StripEditorDock({
                     commitPatch({ type: 'set-grain', grain: !editor.grain })
                   }
                   className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-500 ease-spring ${
-                    editor.grain ? 'bg-coral' : 'bg-ink/20'
+                    editor.grain ? 'bg-accent' : 'bg-ink/20'
                   }`}
                 >
                   <span
-                    className={`inline-block h-4.5 w-4.5 transform rounded-full bg-ivory shadow-[0_2px_6px_rgba(22,19,17,0.18)] transition-transform duration-500 ease-spring ${
+                    className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow-sm transition-transform duration-500 ease-spring ${
                       editor.grain ? 'translate-x-5.5' : 'translate-x-1'
                     }`}
                   />
@@ -623,14 +623,14 @@ export function StripEditorDock({
           {activeTab === 'stickers' && (
             <>
               {/* Upload Custom Sticker Card */}
-              <div className="rounded-2xl bg-cream/65 p-3.5 ring-1 ring-ink/[0.08]">
+              <div className="rounded-2xl border border-line bg-subtle p-3.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-[10px] font-medium tracking-[0.2em] text-ink/75 uppercase">
+                  <span className="font-mono text-[10px] font-medium tracking-[0.2em] text-ink uppercase">
                     Upload Custom Sticker
                   </span>
                   <span
                     className={`font-mono text-[10px] font-medium ${
-                      reachedCustomStickerCap ? 'text-coral' : 'text-muted'
+                      reachedCustomStickerCap ? 'text-accent-fg' : 'text-muted'
                     }`}
                   >
                     {customStickerCount}/{MAX_CUSTOM_STICKERS}
@@ -653,10 +653,10 @@ export function StripEditorDock({
                           setCustomShape(shape.id);
                           setStickerUploadError(null);
                         }}
-                        className={`whitespace-nowrap rounded-full px-2.5 py-1.5 text-xs font-medium ring-1 transition-[background-color,color,box-shadow,transform] duration-500 ease-spring active:scale-[0.98] ${
+                        className={`whitespace-nowrap rounded-full border px-2.5 py-1.5 text-xs font-medium transition-[background-color,color,border-color,transform] duration-500 ease-spring active:scale-[0.98] ${
                           active
-                            ? 'bg-ink text-ivory ring-ink shadow-[0_8px_18px_-10px_rgba(22,19,17,0.4)]'
-                            : 'bg-ivory text-ink ring-ink/[0.09] hover:ring-ink/[0.22]'
+                            ? 'border-ink bg-ink text-canvas'
+                            : 'border-line bg-surface text-ink hover:border-line-strong'
                         }`}
                       >
                         {shape.label}
@@ -679,7 +679,7 @@ export function StripEditorDock({
                   type="button"
                   disabled={uploadingSticker || reachedCustomStickerCap}
                   onClick={() => customStickerInputRef.current?.click()}
-                  className="mt-2.5 inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-full bg-ivory px-4 py-2 text-xs font-medium text-ink ring-1 ring-ink/[0.12] transition-[background-color,color,box-shadow,transform,opacity] duration-500 ease-spring hover:bg-ink hover:text-ivory hover:ring-ink active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45"
+                  className="mt-2.5 inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-full border border-line-strong bg-surface px-4 py-2 text-xs font-medium text-ink transition-[background-color,color,border-color,transform,opacity] duration-500 ease-spring hover:border-ink hover:bg-ink hover:text-canvas active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   {uploadingSticker ? (
                     <>
@@ -712,7 +712,7 @@ export function StripEditorDock({
                 {stickerUploadError && (
                   <p
                     role="alert"
-                    className="mt-2 rounded-xl bg-coral/10 px-3 py-2 text-[11px] font-medium leading-snug text-coral ring-1 ring-coral/25"
+                    className="mt-2 rounded-xl border border-accent/30 bg-accent/10 px-3 py-2 text-[11px] font-medium leading-snug text-accent-fg"
                   >
                     {stickerUploadError}
                   </p>
@@ -723,10 +723,10 @@ export function StripEditorDock({
                 <button
                   type="button"
                   onClick={() => setStickerCategory('all')}
-                  className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-[background-color,color,transform] duration-500 ease-spring active:scale-[0.97] ${
+                  className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-[background-color,color,border-color,transform] duration-500 ease-spring active:scale-[0.97] ${
                     stickerCategory === 'all'
-                      ? 'bg-ink text-ivory'
-                      : 'bg-cream/65 text-muted ring-1 ring-ink/[0.07] hover:text-ink'
+                      ? 'border-ink bg-ink text-canvas'
+                      : 'border-line bg-subtle text-muted hover:border-line-strong hover:text-ink'
                   }`}
                 >
                   All ({STICKERS.length})
@@ -738,10 +738,10 @@ export function StripEditorDock({
                       key={cat.id}
                       type="button"
                       onClick={() => setStickerCategory(cat.id)}
-                      className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-[background-color,color,transform] duration-500 ease-spring active:scale-[0.97] ${
+                      className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-[background-color,color,border-color,transform] duration-500 ease-spring active:scale-[0.97] ${
                         active
-                          ? 'bg-ink text-ivory'
-                          : 'bg-cream/65 text-muted ring-1 ring-ink/[0.07] hover:text-ink'
+                          ? 'border-ink bg-ink text-canvas'
+                          : 'border-line bg-subtle text-muted hover:border-line-strong hover:text-ink'
                       }`}
                     >
                       {cat.label}
@@ -752,9 +752,9 @@ export function StripEditorDock({
 
               {/* Selected Sticker Quick Controls */}
               {selectedSticker && (
-                <div className="rounded-2xl bg-coral/[0.06] p-3.5 ring-1 ring-coral/35">
+                <div className="rounded-2xl border border-accent/35 bg-accent/10 p-3.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[10px] font-medium tracking-[0.2em] text-coral uppercase">
+                    <span className="font-mono text-[10px] font-medium tracking-[0.2em] text-accent-fg uppercase">
                       Selected Sticker
                     </span>
                     <button
@@ -766,7 +766,7 @@ export function StripEditorDock({
                         });
                         onSelectSticker(null);
                       }}
-                      className="inline-flex items-center gap-1 rounded-full bg-coral px-2.5 py-1 text-[11px] font-medium text-ivory transition-transform duration-500 ease-spring hover:bg-coral-dark active:scale-[0.97]"
+                      className="inline-flex items-center gap-1 rounded-full bg-accent px-2.5 py-1 text-[11px] font-medium text-[#FAFAFA] transition-[background-color,transform] duration-500 ease-spring hover:bg-accent-hover active:scale-[0.97]"
                     >
                       <Trash weight="light" className="h-3 w-3" />
                       <span>Remove</span>
@@ -794,7 +794,7 @@ export function StripEditorDock({
                             true
                           )
                         }
-                        className="mt-1.5 w-full accent-coral"
+                        className="mt-1.5 w-full accent-accent"
                       />
                     </label>
                     <label className="text-[11px] font-medium text-muted">
@@ -818,7 +818,7 @@ export function StripEditorDock({
                             true
                           )
                         }
-                        className="mt-1.5 w-full accent-coral"
+                        className="mt-1.5 w-full accent-accent"
                       />
                     </label>
                   </div>
@@ -832,7 +832,7 @@ export function StripEditorDock({
                     type="button"
                     title={`Add ${sticker.name}`}
                     onClick={() => handleAddSticker(sticker.id)}
-                    className="flex aspect-square items-center justify-center rounded-2xl bg-cream/60 p-2 ring-1 ring-ink/[0.06] transition-[transform,background-color,box-shadow] duration-500 ease-spring hover:-translate-y-0.5 hover:bg-ivory hover:ring-coral/45 hover:shadow-[0_12px_24px_-14px_rgba(22,19,17,0.18)] active:scale-95"
+                    className="flex aspect-square items-center justify-center rounded-2xl border border-line bg-subtle p-2 transition-[transform,background-color,border-color] duration-500 ease-spring hover:-translate-y-0.5 hover:border-accent/50 hover:bg-surface active:scale-95"
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
@@ -867,10 +867,10 @@ export function StripEditorDock({
                           onEraserToggle(false);
                         }}
                         style={{ backgroundColor: c.hex }}
-                        className={`h-8 w-8 rounded-full ring-1 transition-transform duration-500 ease-spring hover:scale-110 ${
+                        className={`h-8 w-8 rounded-full transition-transform duration-500 ease-spring hover:scale-110 ${
                           active
-                            ? 'scale-110 ring-2 ring-coral ring-offset-2 ring-offset-ivory'
-                            : 'ring-ink/[0.2]'
+                            ? 'scale-110 ring-2 ring-accent ring-offset-2 ring-offset-surface'
+                            : 'border border-line-strong'
                         }`}
                       />
                     );
@@ -894,10 +894,10 @@ export function StripEditorDock({
                             onDoodleSizeChange(s.size);
                             onEraserToggle(false);
                           }}
-                          className={`rounded-xl py-2 font-mono text-xs font-semibold ring-1 transition-[background-color,color,transform] duration-500 ease-spring active:scale-[0.97] ${
+                          className={`rounded-xl border py-2 font-mono text-xs font-semibold transition-[background-color,color,border-color,transform] duration-500 ease-spring active:scale-[0.97] ${
                             active
-                              ? 'bg-ink text-ivory ring-ink'
-                              : 'bg-cream/60 text-ink ring-ink/[0.07] hover:ring-ink/[0.18]'
+                              ? 'border-ink bg-ink text-canvas'
+                              : 'border-line bg-subtle text-ink hover:border-line-strong'
                           }`}
                         >
                           {s.label}
@@ -918,10 +918,10 @@ export function StripEditorDock({
                         onDoodleModeChange('ink');
                         onEraserToggle(false);
                       }}
-                      className={`rounded-xl py-2 text-xs font-medium ring-1 transition-[background-color,color,transform] duration-500 ease-spring active:scale-[0.97] ${
+                      className={`rounded-xl border py-2 text-xs font-medium transition-[background-color,color,border-color,transform] duration-500 ease-spring active:scale-[0.97] ${
                         !eraserActive && doodleMode === 'ink'
-                          ? 'bg-ink text-ivory ring-ink'
-                          : 'bg-cream/60 text-ink ring-ink/[0.07] hover:ring-ink/[0.18]'
+                          ? 'border-ink bg-ink text-canvas'
+                          : 'border-line bg-subtle text-ink hover:border-line-strong'
                       }`}
                     >
                       Ink
@@ -932,10 +932,10 @@ export function StripEditorDock({
                         onDoodleModeChange('neon');
                         onEraserToggle(false);
                       }}
-                      className={`rounded-xl py-2 text-xs font-medium ring-1 transition-[background-color,color,box-shadow,transform] duration-500 ease-spring active:scale-[0.97] ${
+                      className={`rounded-xl border py-2 text-xs font-medium transition-[background-color,color,border-color,box-shadow,transform] duration-500 ease-spring active:scale-[0.97] ${
                         !eraserActive && doodleMode === 'neon'
-                          ? 'bg-coral text-ivory ring-coral shadow-[0_8px_20px_-6px_rgba(217,75,56,0.55)]'
-                          : 'bg-cream/60 text-ink ring-ink/[0.07] hover:ring-ink/[0.18]'
+                          ? 'border-accent bg-accent text-[#FAFAFA] shadow-[0_8px_20px_-6px_rgba(204,50,34,0.55)]'
+                          : 'border-line bg-subtle text-ink hover:border-line-strong'
                       }`}
                     >
                       Neon
@@ -948,10 +948,10 @@ export function StripEditorDock({
                 <button
                   type="button"
                   onClick={() => onEraserToggle(!eraserActive)}
-                  className={`flex flex-1 items-center justify-center gap-1.5 rounded-full py-2.5 text-xs font-medium ring-1 transition-[background-color,color,transform] duration-500 ease-spring active:scale-[0.98] ${
+                  className={`flex flex-1 items-center justify-center gap-1.5 rounded-full border py-2.5 text-xs font-medium transition-[background-color,color,border-color,transform] duration-500 ease-spring active:scale-[0.98] ${
                     eraserActive
-                      ? 'bg-coral text-ivory ring-coral'
-                      : 'bg-cream/65 text-ink ring-ink/[0.08] hover:ring-ink/[0.2]'
+                      ? 'border-accent bg-accent text-[#FAFAFA]'
+                      : 'border-line-strong bg-subtle text-ink hover:bg-surface'
                   }`}
                 >
                   <Eraser weight="light" className="h-4 w-4" />
@@ -962,7 +962,7 @@ export function StripEditorDock({
                   type="button"
                   disabled={editor.doodles.length === 0}
                   onClick={() => commitPatch({ type: 'doodle-clear' })}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-ivory px-4 py-2.5 text-xs font-medium text-coral ring-1 ring-ink/[0.08] transition-[background-color,transform,opacity] duration-500 ease-spring hover:bg-coral/10 active:scale-[0.98] disabled:opacity-35"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-4 py-2.5 text-xs font-medium text-accent-fg transition-[background-color,border-color,transform,opacity] duration-500 ease-spring hover:border-accent/40 hover:bg-accent/10 active:scale-[0.98] disabled:opacity-35"
                 >
                   <Trash weight="light" className="h-3.5 w-3.5" />
                   <span>Clear ({editor.doodles.length})</span>
@@ -975,18 +975,18 @@ export function StripEditorDock({
           {activeTab === 'caption' && (
             <>
               {isPressEdition && (
-                <div className="space-y-3.5 rounded-2xl bg-cream/65 p-4 ring-1 ring-ink/[0.08]">
+                <div className="space-y-3.5 rounded-2xl border border-line bg-subtle p-4">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5">
                       <Newspaper
                         weight="light"
-                        className="h-4 w-4 text-brass"
+                        className="h-4 w-4 text-accent-fg"
                       />
                       <span className="font-mono text-[10px] font-medium tracking-[0.2em] text-ink uppercase">
                         Editorial Press Copy
                       </span>
                     </div>
-                    <span className="rounded-full bg-ivory px-2.5 py-0.5 font-mono text-[10px] text-muted ring-1 ring-ink/[0.08]">
+                    <span className="rounded-full border border-line bg-surface px-2.5 py-0.5 font-mono text-[10px] text-muted">
                       {editor.layout === 'magazine-cover'
                         ? 'Magazine'
                         : 'Broadsheet'}
@@ -996,7 +996,7 @@ export function StripEditorDock({
                   <div className="flex flex-col gap-1.5">
                     <label
                       htmlFor="press-masthead-input"
-                      className="font-mono text-[10px] font-medium tracking-[0.16em] text-ink/80 uppercase"
+                      className="font-mono text-[10px] font-medium tracking-[0.16em] text-ink uppercase"
                     >
                       Masthead
                     </label>
@@ -1019,14 +1019,14 @@ export function StripEditorDock({
                           false
                         )
                       }
-                      className="w-full rounded-xl bg-ivory px-3.5 py-2.5 text-sm font-medium text-ink ring-1 ring-ink/[0.1] transition-[background-color,box-shadow] duration-500 ease-spring placeholder:text-muted/60 focus:ring-ink/40 focus:outline-none"
+                      className="w-full rounded-xl border border-line-strong bg-surface px-3.5 py-2.5 text-sm font-medium text-ink transition-[border-color] duration-300 ease-spring placeholder:text-muted/70 focus:border-ink focus:outline-none"
                     />
                   </div>
 
                   <div className="flex flex-col gap-1.5">
                     <label
                       htmlFor="press-headline-input"
-                      className="font-mono text-[10px] font-medium tracking-[0.16em] text-ink/80 uppercase"
+                      className="font-mono text-[10px] font-medium tracking-[0.16em] text-ink uppercase"
                     >
                       Front-Page Headline
                     </label>
@@ -1049,14 +1049,14 @@ export function StripEditorDock({
                           false
                         )
                       }
-                      className="w-full rounded-xl bg-ivory px-3.5 py-2.5 text-sm font-medium text-ink ring-1 ring-ink/[0.1] transition-[background-color,box-shadow] duration-500 ease-spring placeholder:text-muted/60 focus:ring-ink/40 focus:outline-none"
+                      className="w-full rounded-xl border border-line-strong bg-surface px-3.5 py-2.5 text-sm font-medium text-ink transition-[border-color] duration-300 ease-spring placeholder:text-muted/70 focus:border-ink focus:outline-none"
                     />
                   </div>
 
                   <div className="flex flex-col gap-1.5">
                     <label
                       htmlFor="press-dateline-input"
-                      className="font-mono text-[10px] font-medium tracking-[0.16em] text-ink/80 uppercase"
+                      className="font-mono text-[10px] font-medium tracking-[0.16em] text-ink uppercase"
                     >
                       Dateline / Issue
                     </label>
@@ -1079,14 +1079,14 @@ export function StripEditorDock({
                           false
                         )
                       }
-                      className="w-full rounded-xl bg-ivory px-3.5 py-2.5 font-mono text-xs text-ink ring-1 ring-ink/[0.1] transition-[background-color,box-shadow] duration-500 ease-spring placeholder:text-muted/60 focus:ring-ink/40 focus:outline-none"
+                      className="w-full rounded-xl border border-line-strong bg-surface px-3.5 py-2.5 font-mono text-xs text-ink transition-[border-color] duration-300 ease-spring placeholder:text-muted/70 focus:border-ink focus:outline-none"
                     />
                   </div>
 
                   <div className="flex flex-col gap-1.5">
                     <label
                       htmlFor="press-subline-input"
-                      className="font-mono text-[10px] font-medium tracking-[0.16em] text-ink/80 uppercase"
+                      className="font-mono text-[10px] font-medium tracking-[0.16em] text-ink uppercase"
                     >
                       Edition Subline
                     </label>
@@ -1109,7 +1109,7 @@ export function StripEditorDock({
                           false
                         )
                       }
-                      className="w-full rounded-xl bg-ivory px-3.5 py-2.5 text-xs font-medium text-ink ring-1 ring-ink/[0.1] transition-[background-color,box-shadow] duration-500 ease-spring placeholder:text-muted/60 focus:ring-ink/40 focus:outline-none"
+                      className="w-full rounded-xl border border-line-strong bg-surface px-3.5 py-2.5 text-xs font-medium text-ink transition-[border-color] duration-300 ease-spring placeholder:text-muted/70 focus:border-ink focus:outline-none"
                     />
                   </div>
                 </div>
@@ -1118,7 +1118,7 @@ export function StripEditorDock({
               <div className="flex flex-col gap-1.5">
                 <label
                   htmlFor="strip-title-input"
-                  className="font-mono text-[10px] font-medium tracking-[0.2em] text-muted uppercase"
+                  className="font-mono text-[10px] font-medium tracking-[0.2em] text-ink uppercase"
                 >
                   Strip Title
                 </label>
@@ -1134,15 +1134,18 @@ export function StripEditorDock({
                       false
                     )
                   }
-                  className="w-full rounded-2xl bg-cream/60 px-4 py-3 text-sm font-medium text-ink ring-1 ring-ink/[0.08] transition-[background-color,box-shadow] duration-500 ease-spring placeholder:text-muted/60 focus:bg-ivory focus:ring-ink/35 focus:outline-none"
+                  className="w-full rounded-xl border border-line-strong bg-surface px-3.5 py-2.5 text-sm font-medium text-ink transition-[border-color] duration-300 ease-spring placeholder:text-muted/70 focus:border-ink focus:outline-none"
                 />
               </div>
 
-              <div className="rounded-2xl bg-cream/60 p-4 ring-1 ring-ink/[0.06]">
+              <div className="rounded-2xl border border-line bg-subtle p-4">
                 <div className="flex items-center justify-between">
-                  <span className="font-mono text-[10px] font-medium tracking-[0.2em] text-muted uppercase">
+                  <label
+                    htmlFor="strip-date-input"
+                    className="font-mono text-[10px] font-medium tracking-[0.2em] text-ink uppercase"
+                  >
                     Date Stamp
-                  </span>
+                  </label>
                   <button
                     type="button"
                     role="switch"
@@ -1154,11 +1157,11 @@ export function StripEditorDock({
                       })
                     }
                     className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-500 ease-spring ${
-                      editor.showDate ? 'bg-coral' : 'bg-ink/20'
+                      editor.showDate ? 'bg-accent' : 'bg-ink/20'
                     }`}
                   >
                     <span
-                      className={`inline-block h-4.5 w-4.5 transform rounded-full bg-ivory shadow-[0_2px_6px_rgba(22,19,17,0.18)] transition-transform duration-500 ease-spring ${
+                      className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow-sm transition-transform duration-500 ease-spring ${
                         editor.showDate ? 'translate-x-5.5' : 'translate-x-1'
                       }`}
                     />
@@ -1167,6 +1170,7 @@ export function StripEditorDock({
 
                 {editor.showDate && (
                   <input
+                    id="strip-date-input"
                     type="text"
                     maxLength={32}
                     value={editor.dateText}
@@ -1177,7 +1181,7 @@ export function StripEditorDock({
                         false
                       )
                     }
-                    className="mt-3 w-full rounded-xl bg-ivory px-3.5 py-2.5 font-mono text-xs text-ink ring-1 ring-ink/[0.08] transition-[box-shadow] duration-500 ease-spring focus:ring-ink/35 focus:outline-none"
+                    className="mt-3 w-full rounded-xl border border-line-strong bg-surface px-3.5 py-2.5 font-mono text-xs text-ink transition-[border-color] duration-300 ease-spring focus:border-ink focus:outline-none"
                   />
                 )}
               </div>
@@ -1199,10 +1203,10 @@ export function StripEditorDock({
                             captionFont: f.id,
                           })
                         }
-                        className={`flex flex-col items-center justify-center rounded-2xl px-2 py-3 ring-1 transition-[background-color,color,box-shadow,transform] duration-500 ease-spring active:scale-[0.97] ${
+                        className={`flex flex-col items-center justify-center rounded-2xl border px-2 py-3 transition-[background-color,color,border-color,transform] duration-500 ease-spring active:scale-[0.97] ${
                           active
-                            ? 'bg-ink text-ivory ring-ink shadow-[0_12px_24px_-14px_rgba(22,19,17,0.4)]'
-                            : 'bg-cream/55 text-ink ring-ink/[0.07] hover:bg-cream hover:ring-ink/[0.16]'
+                            ? 'border-ink bg-ink text-canvas'
+                            : 'border-line bg-subtle text-ink hover:border-line-strong hover:bg-surface'
                         }`}
                       >
                         <span
@@ -1212,7 +1216,7 @@ export function StripEditorDock({
                         </span>
                         <span
                           className={`mt-1 text-[11px] ${
-                            active ? 'text-ivory/80' : 'text-muted'
+                            active ? 'text-canvas/75' : 'text-muted'
                           }`}
                         >
                           {f.label}

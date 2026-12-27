@@ -83,7 +83,7 @@ export default function SharePage() {
     QRCode.toDataURL(window.location.href, {
       width: 220,
       margin: 2,
-      color: { dark: '#161311', light: '#FDFBF7' },
+      color: { dark: '#111113', light: '#FFFFFF' },
     })
       .then((url) => {
         if (active) setQrDataUrl(url);
@@ -146,7 +146,7 @@ export default function SharePage() {
           <span className="sr-only">Loading shared strip</span>
         </BezelCard>
         <div className="mt-6">
-          <Eyebrow dot>Developing Shared Strip</Eyebrow>
+          <Eyebrow>Developing Shared Strip</Eyebrow>
         </div>
       </div>
     );
@@ -209,13 +209,13 @@ export default function SharePage() {
             innerClassName="flex flex-col items-center px-5 py-9 sm:px-10 sm:py-12"
           >
             {share.hasGif && share.gifUrl && (
-              <div className="mb-7 inline-flex rounded-full bg-ivory p-1 ring-1 ring-ink/[0.08] koma-shadow-ambient">
+              <div className="mb-7 inline-flex rounded-full border border-line bg-surface p-1 koma-shadow-ambient">
                 <button
                   type="button"
                   onClick={() => setViewFormat('png')}
                   className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-medium transition-[background-color,color,transform] duration-500 ease-spring active:scale-[0.97] ${
                     viewFormat === 'png'
-                      ? 'bg-ink text-ivory'
+                      ? 'bg-ink text-canvas'
                       : 'text-muted hover:text-ink'
                   }`}
                 >
@@ -227,7 +227,7 @@ export default function SharePage() {
                   onClick={() => setViewFormat('gif')}
                   className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-medium transition-[background-color,color,transform] duration-500 ease-spring active:scale-[0.97] ${
                     viewFormat === 'gif'
-                      ? 'bg-coral text-ivory'
+                      ? 'bg-accent text-[#FAFAFA]'
                       : 'text-muted hover:text-ink'
                   }`}
                 >
@@ -241,7 +241,7 @@ export default function SharePage() {
             <img
               src={activeImageUrl}
               alt={share.title || 'Koma shared photo strip'}
-              className="max-h-[74dvh] w-auto max-w-full rounded-md shadow-[0_36px_80px_-24px_rgba(22,19,17,0.24),0_10px_26px_-12px_rgba(22,19,17,0.10)] ring-1 ring-ink/[0.09]"
+              className="max-h-[74dvh] w-auto max-w-full rounded-md border border-line shadow-[0_28px_72px_-24px_rgba(0,0,0,0.24),0_10px_24px_-12px_rgba(0,0,0,0.10)] dark:shadow-[0_28px_72px_-20px_rgba(0,0,0,0.68)]"
             />
           </BezelCard>
         </Reveal>
@@ -255,16 +255,16 @@ export default function SharePage() {
               innerClassName="p-6"
             >
               <div className="flex flex-wrap items-center gap-2">
-                <Eyebrow tone="light" dot>
+                <Eyebrow tone="light">
                   {formattedMode}
                 </Eyebrow>
                 {share.layout && (
-                  <span className="rounded-full bg-cream/80 px-2.5 py-1 font-mono text-[10px] tracking-[0.16em] text-muted uppercase ring-1 ring-ink/[0.06]">
+                  <span className="rounded-full border border-line bg-subtle px-2.5 py-1 font-mono text-[10px] tracking-[0.16em] text-muted uppercase">
                     {share.layout.replace('-', ' ')}
                   </span>
                 )}
                 {share.hasGif && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-coral/10 px-2.5 py-1 font-mono text-[10px] font-medium tracking-[0.16em] text-coral uppercase">
+                  <span className="inline-flex items-center gap-1 rounded-full border border-accent/25 bg-accent/10 px-2.5 py-1 font-mono text-[10px] font-medium tracking-[0.16em] text-accent-fg uppercase">
                     <Sparkle weight="light" className="h-2.5 w-2.5" />
                     <span>LIVE</span>
                   </span>
@@ -282,7 +282,7 @@ export default function SharePage() {
 
               <div className="mt-6 flex flex-col gap-2.5">
                 {downloadError && (
-                  <p className="rounded-xl bg-coral/10 px-3 py-2 text-xs text-coral-dark ring-1 ring-coral/25">
+                  <p className="rounded-xl border border-accent/30 bg-accent/10 px-3 py-2 text-xs text-accent-fg">
                     {downloadError}
                   </p>
                 )}
@@ -327,7 +327,7 @@ export default function SharePage() {
                   className="w-full justify-between"
                   leadingIcon={
                     copied ? (
-                      <Check weight="light" className="h-4 w-4 text-brass" />
+                      <Check weight="light" className="h-4 w-4 text-accent-fg" />
                     ) : (
                       <Copy weight="light" className="h-4 w-4" />
                     )
@@ -340,7 +340,7 @@ export default function SharePage() {
             </BezelCard>
           </Reveal>
 
-          {/* Machined QR Handoff Card */}
+          {/* Architectural QR Handoff Card */}
           {qrDataUrl && (
             <Reveal delayMs={180}>
               <BezelCard
@@ -348,16 +348,16 @@ export default function SharePage() {
                 radius="2xl"
                 innerClassName="flex items-center gap-4 p-4 sm:p-5"
               >
-                <div className="shrink-0 rounded-2xl bg-ink/[0.03] p-1 ring-1 ring-ink/[0.06]">
+                <div className="shrink-0 rounded-xl border border-black/10 bg-white p-1.5">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={qrDataUrl}
                     alt="QR code for this Koma photo strip"
-                    className="h-24 w-24 rounded-xl bg-ivory p-1.5 ring-1 ring-ink/[0.05]"
+                    className="h-24 w-24 rounded-lg"
                   />
                 </div>
                 <div>
-                  <div className="font-mono text-[10px] font-medium tracking-[0.22em] text-brass uppercase">
+                  <div className="font-mono text-[10px] font-medium tracking-[0.22em] text-accent-fg uppercase">
                     Phone Handoff
                   </div>
                   <p className="mt-1.5 text-xs leading-relaxed text-muted">
@@ -376,10 +376,10 @@ export default function SharePage() {
               innerClassName="p-6"
             >
               <Eyebrow tone="dark">Made with Koma</Eyebrow>
-              <h2 className="mt-3.5 font-display text-xl font-semibold tracking-[-0.02em] text-ivory">
+              <h2 className="mt-3.5 font-display text-xl font-semibold tracking-[-0.02em] text-[#F5F5F7]">
                 Shoot your own strip
               </h2>
-              <p className="mt-1.5 text-xs leading-relaxed text-ivory/70">
+              <p className="mt-1.5 text-xs leading-relaxed text-[#F5F5F7]/75">
                 Instant solo strips or synchronized split-screen Duo rooms from anywhere.
               </p>
               <IslandLink

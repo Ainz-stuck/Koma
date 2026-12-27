@@ -288,7 +288,7 @@ export function ExportShareModal({
       const qrDataUrl = await QRCode.toDataURL(fullUrl, {
         width: 220,
         margin: 2,
-        color: { dark: '#161311', light: '#FDFBF7' },
+        color: { dark: '#111113', light: '#FFFFFF' },
       });
 
       setShareResult({
@@ -372,292 +372,278 @@ export function ExportShareModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-darkroom/75 p-3 backdrop-blur-2xl sm:p-6"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-darkroom/75 p-3 backdrop-blur-xl sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-labelledby="export-modal-title"
       onClick={onClose}
     >
-      {/* Concentric Double-Bezel Modal Enclosure */}
+      {/* Crisp Architectural Modal Enclosure */}
       <div
-        className="relative flex max-h-[92dvh] w-full max-w-2xl flex-col rounded-[2rem] bg-ivory/10 p-1.5 ring-1 ring-ivory/15 shadow-[0_36px_90px_-24px_rgba(13,11,9,0.55)]"
+        className="relative flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-line bg-surface text-ink shadow-[0_36px_90px_-24px_rgba(0,0,0,0.55)]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex max-h-[calc(92dvh-0.75rem)] w-full flex-col overflow-hidden rounded-[calc(2rem-0.375rem)] bg-ivory text-ink ring-1 ring-ink/[0.06] shadow-[inset_0_1px_1px_rgba(255,255,255,0.9)]">
-          {/* Header */}
-          <div className="flex items-start justify-between gap-4 border-b border-ink/[0.06] bg-cream/75 px-5 py-4 sm:px-6 sm:py-5">
-            <div>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h2
-                  id="export-modal-title"
-                  className="font-display text-xl font-semibold tracking-[-0.02em] text-ink sm:text-2xl"
-                >
-                  Export &amp; Share Strip
-                </h2>
-                {savedToRoll && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-ivory px-3 py-0.5 font-mono text-[10px] font-medium tracking-[0.18em] text-ink uppercase ring-1 ring-brass/40">
-                    <FilmStrip weight="light" className="h-3 w-3 text-brass" />
-                    <span>Saved to Film Roll</span>
-                  </span>
-                )}
-              </div>
-              <p className="mt-1 text-xs text-muted sm:text-sm">
-                Download archival studio prints or mint an instant QR showcase link.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close export modal"
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ivory text-ink ring-1 ring-ink/[0.08] transition-[background-color,color,transform] duration-500 ease-spring hover:bg-ink hover:text-ivory active:scale-95"
-            >
-              <X weight="light" className="h-4 w-4" />
-            </button>
-          </div>
-
-          {/* Scrollable Content */}
-          <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-6 sm:py-6">
-            {/* Export Formats */}
-            <section>
-              <h3 className="mb-3 font-mono text-[10px] font-medium tracking-[0.22em] text-muted uppercase">
-                Download Formats
-              </h3>
-
-              {exportError && (
-                <div className="mb-3 rounded-2xl bg-coral/10 px-4 py-2.5 text-xs font-medium text-coral-dark ring-1 ring-coral/25">
-                  {exportError}
-                </div>
+        {/* Header */}
+        <div className="flex items-start justify-between gap-4 border-b border-line bg-subtle px-5 py-4 sm:px-6 sm:py-5">
+          <div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2
+                id="export-modal-title"
+                className="font-display text-xl font-semibold tracking-[-0.02em] text-ink sm:text-2xl"
+              >
+                Export &amp; Share Strip
+              </h2>
+              {savedToRoll && (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-surface px-3 py-0.5 font-mono text-[10px] font-medium tracking-[0.18em] text-ink uppercase">
+                  <FilmStrip weight="light" className="h-3 w-3 text-accent-fg" />
+                  <span>Saved to Film Roll</span>
+                </span>
               )}
+            </div>
+            <p className="mt-1 text-xs text-muted sm:text-sm">
+              Download archival studio prints or mint an instant QR showcase link.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close export modal"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line-strong bg-surface text-ink transition-[background-color,color,border-color,transform] duration-500 ease-spring hover:border-ink hover:bg-ink hover:text-canvas active:scale-95"
+          >
+            <X weight="light" className="h-4 w-4" />
+          </button>
+        </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {exportCards.map((card) => {
-                  const Icon = card.icon;
-                  const isBusy = busyKind === card.kind;
-                  const isDone = Boolean(doneKinds[card.kind]);
-                  const isDisabled =
-                    Boolean(card.disabled) || (busyKind !== null && !isBusy);
+        {/* Scrollable Content */}
+        <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-6 sm:py-6">
+          {/* Export Formats */}
+          <section>
+            <h3 className="mb-3 font-mono text-[10px] font-medium tracking-[0.22em] text-muted uppercase">
+              Download Formats
+            </h3>
 
-                  return (
-                    <button
-                      key={card.kind}
-                      type="button"
-                      disabled={isDisabled}
-                      onClick={() => handleExport(card.kind)}
-                      className={`group rounded-[1.35rem] p-1 text-left ring-1 transition-[transform,box-shadow,opacity] duration-500 ease-spring active:scale-[0.985] ${
+            {exportError && (
+              <div className="mb-3 rounded-xl border border-accent/30 bg-accent/10 px-4 py-2.5 text-xs font-medium text-accent-fg">
+                {exportError}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {exportCards.map((card) => {
+                const Icon = card.icon;
+                const isBusy = busyKind === card.kind;
+                const isDone = Boolean(doneKinds[card.kind]);
+                const isDisabled =
+                  Boolean(card.disabled) || (busyKind !== null && !isBusy);
+
+                return (
+                  <button
+                    key={card.kind}
+                    type="button"
+                    disabled={isDisabled}
+                    onClick={() => handleExport(card.kind)}
+                    className={`group flex h-full items-start gap-3 rounded-2xl border p-3.5 text-left transition-[transform,background-color,border-color,opacity] duration-500 ease-spring active:scale-[0.985] ${
+                      card.disabled
+                        ? 'cursor-not-allowed border-line bg-subtle/60 opacity-55'
+                        : isDone
+                          ? 'border-accent/40 bg-accent/10'
+                          : 'border-line bg-surface hover:-translate-y-0.5 hover:border-line-strong hover:bg-subtle/70'
+                    }`}
+                  >
+                    <div
+                      className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-[background-color,color,border-color] duration-500 ease-spring ${
                         card.disabled
-                          ? 'cursor-not-allowed bg-ink/[0.02] ring-ink/[0.05] opacity-55'
-                          : isDone
-                            ? 'bg-brass/[0.09] ring-brass/35'
-                            : 'bg-ink/[0.025] ring-ink/[0.06] hover:-translate-y-0.5 hover:ring-ink/[0.14]'
+                          ? 'border-line bg-subtle text-muted'
+                          : 'border-line bg-subtle text-ink group-hover:border-ink group-hover:bg-ink group-hover:text-canvas'
                       }`}
                     >
-                      <div
-                        className={`flex h-full items-start gap-3 rounded-[calc(1.35rem-0.25rem)] p-3.5 ring-1 transition-[background-color,box-shadow] duration-500 ease-spring ${
-                          card.disabled
-                            ? 'bg-cream/50 ring-ink/[0.04]'
-                            : isDone
-                              ? 'bg-cream/90 ring-brass/25 shadow-[inset_0_1px_1px_rgba(255,255,255,0.85)]'
-                              : 'bg-ivory ring-ink/[0.05] shadow-[inset_0_1px_1px_rgba(255,255,255,0.9)] group-hover:bg-cream/55 group-hover:shadow-[inset_0_1px_1px_rgba(255,255,255,0.9),0_16px_36px_-18px_rgba(22,19,17,0.16)]'
-                        }`}
-                      >
-                        <div
-                          className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ring-1 transition-[background-color,color] duration-500 ease-spring ${
-                            card.disabled
-                              ? 'bg-cream text-muted ring-ink/[0.06]'
-                              : 'bg-cream text-ink ring-ink/[0.07] group-hover:bg-ink group-hover:text-ivory'
-                          }`}
-                        >
-                          {isBusy ? (
-                            <CircleNotch
-                              weight="light"
-                              className="h-4 w-4 animate-spin"
-                            />
-                          ) : isDone ? (
-                            <Check
-                              weight="light"
-                              className="h-4 w-4 text-brass"
-                            />
-                          ) : (
-                            <Icon weight="light" className="h-4 w-4" />
-                          )}
-                        </div>
-
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="truncate text-sm font-semibold text-ink">
-                              {card.title}
-                            </span>
-                            <span className="shrink-0 rounded-full bg-cream px-2 py-0.5 font-mono text-[10px] font-medium text-muted ring-1 ring-ink/[0.06]">
-                              {card.badge}
-                            </span>
-                          </div>
-                          <p className="mt-0.5 text-xs leading-snug text-muted">
-                            {card.disabled ? card.disabledReason : card.subtitle}
-                          </p>
-                          {!card.disabled && (
-                            <span className="mt-2.5 inline-flex items-center gap-1 font-mono text-[11px] font-medium text-coral">
-                              <DownloadSimple
-                                weight="light"
-                                className="h-3.5 w-3.5"
-                              />
-                              <span>
-                                {isBusy
-                                  ? 'Rendering…'
-                                  : isDone
-                                    ? 'Downloaded'
-                                    : 'Download'}
-                              </span>
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-
-            {/* Shareable Link & QR Code */}
-            <BezelCard
-              as="section"
-              variant="cream"
-              radius="xl"
-              innerClassName="p-4 sm:p-5"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <h3 className="flex items-center gap-2 font-display text-base font-semibold text-ink">
-                    <ShareNetwork
-                      weight="light"
-                      className="h-4 w-4 text-coral"
-                    />
-                    <span>Shareable Strip Link &amp; QR Code</span>
-                  </h3>
-                  <p className="mt-0.5 text-xs text-muted">
-                    Host your strip on an exhibition showcase page with instant phone QR scan.
-                  </p>
-                </div>
-
-                {!shareResult && (
-                  <IslandButton
-                    variant="coral"
-                    size="sm"
-                    disabled={sharing}
-                    onClick={handleCreateShareLink}
-                    leadingIcon={
-                      sharing ? (
+                      {isBusy ? (
                         <CircleNotch
                           weight="light"
-                          className="h-3.5 w-3.5 animate-spin"
+                          className="h-4 w-4 animate-spin"
+                        />
+                      ) : isDone ? (
+                        <Check
+                          weight="light"
+                          className="h-4 w-4 text-accent-fg group-hover:text-canvas"
                         />
                       ) : (
-                        <LinkSimple weight="light" className="h-3.5 w-3.5" />
-                      )
-                    }
-                    icon={<ArrowUpRight weight="light" className="h-3.5 w-3.5" />}
-                  >
-                    {sharing ? 'Generating…' : 'Create Share Link'}
-                  </IslandButton>
-                )}
+                        <Icon weight="light" className="h-4 w-4" />
+                      )}
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate text-sm font-semibold text-ink">
+                          {card.title}
+                        </span>
+                        <span className="shrink-0 rounded-full border border-line bg-subtle px-2 py-0.5 font-mono text-[10px] font-medium text-muted">
+                          {card.badge}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-xs leading-snug text-muted">
+                        {card.disabled ? card.disabledReason : card.subtitle}
+                      </p>
+                      {!card.disabled && (
+                        <span className="mt-2.5 inline-flex items-center gap-1 font-mono text-[11px] font-medium text-accent-fg">
+                          <DownloadSimple
+                            weight="light"
+                            className="h-3.5 w-3.5"
+                          />
+                          <span>
+                            {isBusy
+                              ? 'Rendering…'
+                              : isDone
+                                ? 'Downloaded'
+                                : 'Download'}
+                          </span>
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Shareable Link & QR Code */}
+          <BezelCard
+            as="section"
+            variant="cream"
+            radius="xl"
+            innerClassName="p-4 sm:p-5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h3 className="flex items-center gap-2 font-display text-base font-semibold text-ink">
+                  <ShareNetwork
+                    weight="light"
+                    className="h-4 w-4 text-accent-fg"
+                  />
+                  <span>Shareable Strip Link &amp; QR Code</span>
+                </h3>
+                <p className="mt-0.5 text-xs text-muted">
+                  Host your strip on an exhibition showcase page with instant phone QR scan.
+                </p>
               </div>
 
-              {shareError && (
-                <div className="mt-3 rounded-xl bg-coral/10 px-3.5 py-2 text-xs font-medium text-coral-dark ring-1 ring-coral/25">
-                  {shareError}
-                </div>
-              )}
-
-              {shareResult && (
-                <BezelCard
-                  variant="light"
-                  radius="xl"
-                  className="mt-4"
-                  innerClassName="flex flex-col items-center gap-4 p-4 sm:flex-row sm:items-stretch"
-                >
-                  {/* Machined QR Card Tray */}
-                  <div className="shrink-0 rounded-2xl bg-cream/75 p-1.5 ring-1 ring-ink/[0.06]">
-                    <div className="flex flex-col items-center justify-center rounded-xl bg-ivory p-2.5 ring-1 ring-ink/[0.05] shadow-[inset_0_1px_1px_rgba(255,255,255,0.9)]">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={shareResult.qrDataUrl}
-                        alt="QR code to open shared Koma strip"
-                        className="h-32 w-32 rounded-lg"
+              {!shareResult && (
+                <IslandButton
+                  variant="coral"
+                  size="sm"
+                  disabled={sharing}
+                  onClick={handleCreateShareLink}
+                  leadingIcon={
+                    sharing ? (
+                      <CircleNotch
+                        weight="light"
+                        className="h-3.5 w-3.5 animate-spin"
                       />
-                      <span className="mt-1.5 font-mono text-[10px] tracking-[0.2em] text-muted uppercase">
-                        Scan to Save
-                      </span>
-                    </div>
+                    ) : (
+                      <LinkSimple weight="light" className="h-3.5 w-3.5" />
+                    )
+                  }
+                  icon={<ArrowUpRight weight="light" className="h-3.5 w-3.5" />}
+                >
+                  {sharing ? 'Generating…' : 'Create Share Link'}
+                </IslandButton>
+              )}
+            </div>
+
+            {shareError && (
+              <div className="mt-3 rounded-xl border border-accent/30 bg-accent/10 px-3.5 py-2 text-xs font-medium text-accent-fg">
+                {shareError}
+              </div>
+            )}
+
+            {shareResult && (
+              <BezelCard
+                variant="light"
+                radius="xl"
+                className="mt-4"
+                innerClassName="flex flex-col items-center gap-4 p-4 sm:flex-row sm:items-stretch"
+              >
+                {/* Architectural QR Card Tray */}
+                <div className="flex shrink-0 flex-col items-center justify-center rounded-2xl border border-line bg-subtle p-3">
+                  <div className="rounded-xl border border-black/10 bg-white p-1.5">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={shareResult.qrDataUrl}
+                      alt="QR code to open shared Koma strip"
+                      className="h-32 w-32 rounded-lg"
+                    />
                   </div>
+                  <span className="mt-2 font-mono text-[10px] tracking-[0.2em] text-muted uppercase">
+                    Scan to Save
+                  </span>
+                </div>
 
-                  <div className="flex min-w-0 flex-1 flex-col justify-between gap-3">
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Eyebrow tone="light" dot>
-                          Live Showcase Ready
-                        </Eyebrow>
-                        {shareResult.hasGif && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-coral/10 px-2.5 py-0.5 font-mono text-[10px] font-medium text-coral">
-                            <Sparkle weight="light" className="h-2.5 w-2.5" />
-                            <span>LIVE GIF</span>
-                          </span>
-                        )}
-                      </div>
-                      <div className="mt-3 flex items-center gap-2">
-                        <input
-                          type="text"
-                          readOnly
-                          value={shareResult.fullUrl}
-                          aria-label="Shareable strip URL"
-                          onFocus={(e) => e.currentTarget.select()}
-                          className="w-full min-w-0 rounded-full bg-cream/65 px-3.5 py-2 font-mono text-xs text-ink ring-1 ring-ink/[0.08] focus:ring-ink/30 focus:outline-none"
-                        />
-                        <button
-                          type="button"
-                          onClick={handleCopyLink}
-                          className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-ink px-3.5 py-2 text-xs font-medium text-ivory transition-[background-color,transform] duration-500 ease-spring hover:bg-[#24201c] active:scale-[0.97]"
-                        >
-                          {copiedLink ? (
-                            <>
-                              <Check
-                                weight="light"
-                                className="h-3.5 w-3.5 text-brass"
-                              />
-                              <span>Copied</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy weight="light" className="h-3.5 w-3.5" />
-                              <span>Copy</span>
-                            </>
-                          )}
-                        </button>
-                      </div>
+                <div className="flex min-w-0 flex-1 flex-col justify-between gap-3">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Eyebrow tone="light">Live Showcase Ready</Eyebrow>
+                      {shareResult.hasGif && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-accent/25 bg-accent/10 px-2.5 py-0.5 font-mono text-[10px] font-medium text-accent-fg">
+                          <Sparkle weight="light" className="h-2.5 w-2.5" />
+                          <span>LIVE GIF</span>
+                        </span>
+                      )}
                     </div>
-
-                    <div className="flex flex-wrap items-center gap-3">
-                      <Link
-                        href={`/share/${shareResult.id}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 rounded-full bg-cream px-4 py-2 text-xs font-medium text-ink ring-1 ring-ink/[0.08] transition-[background-color,color,transform] duration-500 ease-spring hover:bg-ink hover:text-ivory active:scale-[0.98]"
-                      >
-                        <ArrowSquareOut weight="light" className="h-3.5 w-3.5" />
-                        <span>Open Share Page</span>
-                      </Link>
+                    <div className="mt-3 flex items-center gap-2">
+                      <input
+                        type="text"
+                        readOnly
+                        value={shareResult.fullUrl}
+                        aria-label="Shareable strip URL"
+                        onFocus={(e) => e.currentTarget.select()}
+                        className="w-full min-w-0 rounded-xl border border-line-strong bg-subtle px-3.5 py-2 font-mono text-xs text-ink focus:border-ink focus:outline-none"
+                      />
                       <button
                         type="button"
-                        disabled={sharing}
-                        onClick={handleCreateShareLink}
-                        className="text-xs font-medium text-muted underline-offset-4 transition-colors duration-300 ease-spring hover:text-ink hover:underline"
+                        onClick={handleCopyLink}
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-ink px-3.5 py-2 text-xs font-medium text-canvas transition-[background-color,transform] duration-500 ease-spring hover:bg-ink/90 active:scale-[0.97]"
                       >
-                        Regenerate
+                        {copiedLink ? (
+                          <>
+                            <Check
+                              weight="light"
+                              className="h-3.5 w-3.5"
+                            />
+                            <span>Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy weight="light" className="h-3.5 w-3.5" />
+                            <span>Copy</span>
+                          </>
+                        )}
                       </button>
                     </div>
                   </div>
-                </BezelCard>
-              )}
-            </BezelCard>
-          </div>
+
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Link
+                      href={`/share/${shareResult.id}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-subtle px-4 py-2 text-xs font-medium text-ink transition-[background-color,color,border-color,transform] duration-500 ease-spring hover:border-ink hover:bg-ink hover:text-canvas active:scale-[0.98]"
+                    >
+                      <ArrowSquareOut weight="light" className="h-3.5 w-3.5" />
+                      <span>Open Share Page</span>
+                    </Link>
+                    <button
+                      type="button"
+                      disabled={sharing}
+                      onClick={handleCreateShareLink}
+                      className="text-xs font-medium text-muted underline-offset-4 transition-colors duration-300 ease-spring hover:text-ink hover:underline"
+                    >
+                      Regenerate
+                    </button>
+                  </div>
+                </div>
+              </BezelCard>
+            )}
+          </BezelCard>
         </div>
       </div>
     </div>

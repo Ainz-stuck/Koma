@@ -394,14 +394,14 @@ function DuoRoomInner() {
           className="w-full max-w-md"
           innerClassName="flex flex-col items-center gap-4 px-8 py-10 text-center"
         >
-          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-cream ring-1 ring-ink/[0.08]">
+          <div className="flex h-12 w-12 items-center justify-center rounded-full border border-line bg-subtle">
             <CircleNotch
               size={24}
               weight="light"
-              className="animate-spin text-coral"
+              className="animate-spin text-accent-fg"
             />
           </div>
-          <Eyebrow dot>Duo Booth Sync</Eyebrow>
+          <Eyebrow>Duo Booth Sync</Eyebrow>
           <p className="font-display text-2xl font-semibold tracking-tight text-ink">
             {rawCode.toLowerCase() === 'new'
               ? 'Opening a fresh Duo booth…'
@@ -425,7 +425,7 @@ function DuoRoomInner() {
             radius="2xl"
             innerClassName="flex flex-col items-center gap-5 px-8 py-10 text-center"
           >
-            <div className="flex h-13 w-13 items-center justify-center rounded-full bg-coral/[0.12] text-coral ring-1 ring-coral/25">
+            <div className="flex h-13 w-13 items-center justify-center rounded-full border border-accent/25 bg-accent/12 text-accent-fg">
               <WarningCircle size={26} weight="light" />
             </div>
             <div className="space-y-2">
@@ -549,7 +549,7 @@ function DuoRoomInner() {
   // ── PHASE: EDITING (Live Collaborative StripEditor) ─────────────────────────
   return (
     <div>
-      {/* Compact centered Double-Bezel Duo co-editing status pill */}
+      {/* Compact centered Duo co-editing status bar */}
       <div className="relative z-10 -mb-16 px-4 pt-24 sm:px-6">
         <div className="mx-auto flex max-w-6xl justify-center">
           <BezelCard
@@ -559,7 +559,7 @@ function DuoRoomInner() {
             innerClassName="flex flex-wrap items-center justify-between gap-2.5 px-4 py-2 text-xs"
           >
             <div className="flex flex-wrap items-center gap-2.5">
-              <span className="rounded-full bg-ivory px-3 py-0.5 font-mono font-semibold tracking-[0.22em] text-ink ring-1 ring-ink/[0.08]">
+              <span className="rounded-full border border-line bg-surface px-3 py-0.5 font-mono font-semibold tracking-[0.22em] text-ink">
                 {room.code}
               </span>
               <span className="inline-flex items-center gap-1.5 text-muted">
@@ -571,7 +571,7 @@ function DuoRoomInner() {
                 <span>
                   {partner?.connected
                     ? `Co-editing live with ${partner.name}${partner.city ? ` · ${partner.city}` : ''}`
-                    : 'Partner disconnected — changes still save locally'}
+                    : 'Partner disconnected. Changes still save locally'}
                 </span>
               </span>
             </div>
@@ -580,14 +580,18 @@ function DuoRoomInner() {
               type="button"
               onClick={toggleMic}
               aria-pressed={micEnabled}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-medium ring-1 transition-[transform,background-color,color] duration-300 ease-spring active:scale-[0.98] ${
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-medium whitespace-nowrap transition-[transform,background-color,color] duration-300 ease-spring active:scale-[0.98] ${
                 micEnabled
-                  ? 'bg-ink text-ivory ring-ink'
-                  : 'bg-ivory text-muted ring-ink/[0.09] hover:text-ink'
+                  ? 'border-ink bg-ink text-canvas'
+                  : 'border-line-strong bg-surface text-muted hover:bg-subtle hover:text-ink'
               }`}
             >
               {micEnabled ? (
-                <Microphone size={13} weight="light" className="text-coral" />
+                <Microphone
+                  size={13}
+                  weight="light"
+                  className="text-[#F25C4B] dark:text-accent"
+                />
               ) : (
                 <MicrophoneSlash size={13} weight="light" />
               )}
@@ -631,7 +635,7 @@ export default function DuoRoomPage() {
             <CircleNotch
               size={24}
               weight="light"
-              className="animate-spin text-coral"
+              className="animate-spin text-accent-fg"
             />
             <span className="font-mono text-[11px] tracking-[0.2em] text-muted uppercase">
               Connecting Booth…

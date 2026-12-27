@@ -614,7 +614,7 @@ export function StripEditor({
 
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 pt-24 pb-14 sm:px-6">
-      {/* Top Machined Studio Toolbar */}
+      {/* Top Studio Toolbar */}
       <Reveal>
         <BezelCard
           variant="cream"
@@ -626,7 +626,7 @@ export function StripEditor({
               <button
                 type="button"
                 onClick={onBackToSelect}
-                className="inline-flex items-center gap-1.5 rounded-full bg-ivory px-3.5 py-2 text-xs font-medium text-ink ring-1 ring-ink/[0.08] transition-[background-color,color,transform] duration-500 ease-spring hover:bg-ink hover:text-ivory active:scale-[0.98]"
+                className="inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-surface px-3.5 py-2 text-xs font-medium text-ink transition-[background-color,color,border-color,transform] duration-500 ease-spring hover:border-ink hover:bg-ink hover:text-canvas active:scale-[0.98]"
               >
                 <ArrowLeft weight="light" className="h-3.5 w-3.5" />
                 <span>Select Shots</span>
@@ -637,21 +637,21 @@ export function StripEditor({
               <button
                 type="button"
                 onClick={onRetake}
-                className="inline-flex items-center gap-1.5 rounded-full bg-ivory px-3.5 py-2 text-xs font-medium text-muted ring-1 ring-ink/[0.08] transition-[background-color,color,transform] duration-500 ease-spring hover:bg-ivory hover:text-ink hover:ring-ink/[0.18] active:scale-[0.98]"
+                className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 py-2 text-xs font-medium text-muted transition-[background-color,color,border-color,transform] duration-500 ease-spring hover:border-line-strong hover:text-ink active:scale-[0.98]"
               >
                 <Camera weight="light" className="h-3.5 w-3.5" />
                 <span>New Shoot</span>
               </button>
             )}
 
-            <div className="flex items-center gap-0.5 rounded-full bg-ivory p-1 ring-1 ring-ink/[0.08] shadow-[inset_0_1px_1px_rgba(255,255,255,0.9)]">
+            <div className="flex items-center gap-0.5 rounded-full border border-line bg-surface p-1">
               <button
                 type="button"
                 onClick={handleUndo}
                 disabled={undoStack.length === 0}
                 title="Undo (Ctrl+Z)"
                 aria-label="Undo"
-                className="inline-flex h-7 w-7 items-center justify-center rounded-full text-ink transition-[background-color,transform,opacity] duration-500 ease-spring hover:bg-cream active:scale-95 disabled:opacity-30"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-full text-ink transition-[background-color,transform,opacity] duration-500 ease-spring hover:bg-subtle active:scale-95 disabled:opacity-30"
               >
                 <ArrowUUpLeft weight="light" className="h-3.5 w-3.5" />
               </button>
@@ -661,7 +661,7 @@ export function StripEditor({
                 disabled={redoStack.length === 0}
                 title="Redo (Ctrl+Y)"
                 aria-label="Redo"
-                className="inline-flex h-7 w-7 items-center justify-center rounded-full text-ink transition-[background-color,transform,opacity] duration-500 ease-spring hover:bg-cream active:scale-95 disabled:opacity-30"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-full text-ink transition-[background-color,transform,opacity] duration-500 ease-spring hover:bg-subtle active:scale-95 disabled:opacity-30"
               >
                 <ArrowUUpRight weight="light" className="h-3.5 w-3.5" />
               </button>
@@ -673,15 +673,15 @@ export function StripEditor({
               type="button"
               onClick={handleSaveToFilmRoll}
               disabled={savingRoll || shots.length === 0}
-              className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-medium ring-1 transition-[background-color,color,box-shadow,transform] duration-500 ease-spring active:scale-[0.98] disabled:opacity-45 ${
+              className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-medium transition-[background-color,color,border-color,transform] duration-500 ease-spring active:scale-[0.98] disabled:opacity-45 ${
                 savedToast
-                  ? 'bg-brass/15 text-ink ring-brass/45'
-                  : 'bg-ivory text-ink ring-ink/[0.08] hover:bg-ink hover:text-ivory'
+                  ? 'border-accent/40 bg-accent/10 text-accent-fg'
+                  : 'border-line-strong bg-surface text-ink hover:border-ink hover:bg-ink hover:text-canvas'
               }`}
             >
               {savedToast ? (
                 <>
-                  <Check weight="light" className="h-3.5 w-3.5 text-brass" />
+                  <Check weight="light" className="h-3.5 w-3.5 text-accent-fg" />
                   <span>Saved</span>
                 </>
               ) : (
@@ -718,7 +718,7 @@ export function StripEditor({
           >
             {/* Stage Top Pill Controls */}
             <div className="mb-6 flex flex-wrap items-center justify-center gap-2.5">
-              <Eyebrow tone="light" dot>
+              <Eyebrow tone="light">
                 {editor.layout.replace('-', ' ')} · {mode}
               </Eyebrow>
 
@@ -726,10 +726,10 @@ export function StripEditor({
                 <button
                   type="button"
                   onClick={() => setIsPlayingLive((p) => !p)}
-                  className={`inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-xs font-medium transition-[transform,background-color,color,box-shadow] duration-500 ease-spring active:scale-[0.98] ${
+                  className={`inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-xs font-medium transition-[transform,background-color,color,border-color,box-shadow] duration-500 ease-spring active:scale-[0.98] ${
                     isPlayingLive
-                      ? 'bg-coral text-ivory shadow-[0_12px_28px_-12px_rgba(217,75,56,0.55)]'
-                      : 'bg-ivory text-ink ring-1 ring-ink/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] hover:ring-coral/40'
+                      ? 'border-accent bg-accent text-[#FAFAFA] shadow-[0_12px_28px_-12px_rgba(204,50,34,0.55)]'
+                      : 'border-line-strong bg-surface text-ink hover:border-accent/50'
                   }`}
                 >
                   {isPlayingLive ? (
@@ -747,15 +747,15 @@ export function StripEditor({
               )}
 
               {activeTab === 'doodle' && (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-ivory px-3.5 py-1.5 text-xs font-medium text-ink ring-1 ring-brass/40">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-surface px-3.5 py-1.5 text-xs font-medium text-ink">
                   {eraserActive ? (
                     <>
-                      <Eraser weight="light" className="h-3.5 w-3.5 text-coral" />
-                      <span>Eraser active — tap strokes to remove</span>
+                      <Eraser weight="light" className="h-3.5 w-3.5 text-accent-fg" />
+                      <span>Eraser active - tap strokes to remove</span>
                     </>
                   ) : (
                     <>
-                      <PenNib weight="light" className="h-3.5 w-3.5 text-brass" />
+                      <PenNib weight="light" className="h-3.5 w-3.5 text-accent-fg" />
                       <span>Draw directly on strip</span>
                     </>
                   )}
@@ -774,7 +774,7 @@ export function StripEditor({
               style={{
                 aspectRatio: `${spec.width} / ${spec.height}`,
               }}
-              className={`relative select-none rounded-md shadow-[0_32px_72px_-24px_rgba(22,19,17,0.22),0_8px_24px_-12px_rgba(22,19,17,0.10)] ring-1 ring-ink/[0.09] ${
+              className={`relative select-none rounded-md border border-line-strong shadow-[0_28px_64px_-24px_rgba(0,0,0,0.22),0_8px_20px_-10px_rgba(0,0,0,0.10)] dark:shadow-[0_28px_64px_-20px_rgba(0,0,0,0.65)] ${
                 isWideLayout
                   ? 'w-full max-w-[520px]'
                   : 'h-[66dvh] max-h-[680px] w-auto max-w-full'
@@ -864,8 +864,8 @@ export function StripEditor({
                       }}
                       className={`absolute touch-none transition-[box-shadow,background-color] duration-300 ease-spring ${
                         isSelected
-                          ? 'z-20 cursor-grab rounded-xl border-2 border-dashed border-coral bg-coral/5 active:cursor-grabbing'
-                          : 'z-10 cursor-pointer rounded-xl border border-transparent hover:border-ink/25 hover:bg-ivory/10'
+                          ? 'z-20 cursor-grab rounded-xl border-2 border-dashed border-accent bg-accent/5 active:cursor-grabbing'
+                          : 'z-10 cursor-pointer rounded-xl border border-transparent hover:border-line-strong hover:bg-surface/10'
                       }`}
                     >
                       {isSelected && (
@@ -883,7 +883,7 @@ export function StripEditor({
                               });
                               setSelectedStickerId(null);
                             }}
-                            className="absolute -top-3 -right-3 flex h-6 w-6 items-center justify-center rounded-full bg-coral text-ivory ring-2 ring-ivory shadow-[0_10px_20px_-8px_rgba(217,75,56,0.5)] transition-transform duration-500 ease-spring hover:scale-110"
+                            className="absolute -top-3 -right-3 flex h-6 w-6 items-center justify-center rounded-full bg-accent text-[#FAFAFA] ring-2 ring-surface shadow-md transition-transform duration-500 ease-spring hover:scale-110"
                           >
                             <X weight="light" className="h-3.5 w-3.5" />
                           </button>
@@ -896,7 +896,7 @@ export function StripEditor({
                             onPointerDown={(e) =>
                               handleTransformPointerDown(e, sticker)
                             }
-                            className="absolute -right-3 -bottom-3 flex h-6 w-6 cursor-nwse-resize items-center justify-center rounded-full bg-ivory text-ink ring-1 ring-ink/30 shadow-[0_10px_20px_-8px_rgba(22,19,17,0.22)] transition-transform duration-500 ease-spring hover:scale-110"
+                            className="absolute -right-3 -bottom-3 flex h-6 w-6 cursor-nwse-resize items-center justify-center rounded-full border border-line-strong bg-surface text-ink shadow-md transition-transform duration-500 ease-spring hover:scale-110"
                           >
                             <ArrowCounterClockwise
                               weight="light"
@@ -920,8 +920,8 @@ export function StripEditor({
                   className="pointer-events-none absolute z-30 -translate-x-1 -translate-y-1 transition-opacity duration-300 ease-spring"
                 >
                   <div className="flex items-start gap-1.5">
-                    <span className="h-3.5 w-3.5 rounded-full bg-coral ring-2 ring-ivory shadow-[0_6px_16px_-4px_rgba(217,75,56,0.5)]" />
-                    <span className="rounded-full bg-ink px-2.5 py-0.5 font-mono text-[10px] font-medium whitespace-nowrap text-ivory shadow-[0_8px_18px_-6px_rgba(22,19,17,0.3)]">
+                    <span className="h-3.5 w-3.5 rounded-full bg-accent ring-2 ring-surface shadow-md" />
+                    <span className="rounded-full bg-ink px-2.5 py-0.5 font-mono text-[10px] font-medium whitespace-nowrap text-canvas shadow-md">
                       {partnerCursor.city?.trim()
                         ? `${partnerCursor.name || 'Partner'} · ${partnerCursor.city.trim()}`
                         : partnerCursor.name || 'Partner'}

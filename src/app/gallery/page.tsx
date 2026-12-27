@@ -104,10 +104,10 @@ export default function GalleryPage() {
     <div className="mx-auto w-full max-w-6xl px-4 pt-28 pb-24 sm:px-6">
       {/* Editorial Archive Header */}
       <Reveal>
-        <header className="flex flex-col justify-between gap-6 border-b border-ink/[0.08] pb-10 md:flex-row md:items-end">
+        <header className="flex flex-col justify-between gap-6 border-b border-line pb-10 md:flex-row md:items-end">
           <div>
-            <Eyebrow dot>Local Darkroom Archive</Eyebrow>
-            <h1 className="mt-4 font-display text-4xl leading-[1.02] font-semibold tracking-[-0.03em] text-ink sm:text-5xl lg:text-[3.5rem]">
+            <Eyebrow>Local Darkroom Archive</Eyebrow>
+            <h1 className="mt-4 font-display text-4xl leading-[1.05] font-semibold tracking-[-0.03em] text-ink sm:text-5xl lg:text-[3.5rem]">
               Film Roll
             </h1>
             <p className="mt-3 max-w-lg text-sm leading-relaxed text-muted sm:text-base">
@@ -163,10 +163,8 @@ export default function GalleryPage() {
             radius="2xl"
             innerClassName="flex flex-col items-center justify-center px-6 py-20 text-center sm:py-24"
           >
-            <div className="rounded-3xl bg-ink/[0.035] p-1.5 ring-1 ring-ink/[0.06]">
-              <div className="flex h-16 w-16 items-center justify-center rounded-[calc(1.5rem-0.375rem)] bg-ivory ring-1 ring-ink/[0.05] shadow-[inset_0_1px_1px_rgba(255,255,255,0.9)]">
-                <FilmStrip weight="light" className="h-7 w-7 text-brass" />
-              </div>
+            <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-line bg-surface">
+              <FilmStrip weight="light" className="h-7 w-7 text-accent-fg" />
             </div>
             <h2 className="mt-6 font-display text-2xl font-semibold tracking-[-0.02em] text-ink sm:text-3xl">
               Your Film Roll is Empty
@@ -211,31 +209,30 @@ export default function GalleryPage() {
                   className="group h-full transition-transform duration-700 ease-spring hover:-translate-y-1"
                   innerClassName="flex h-full flex-col overflow-hidden"
                 >
-                  {/* Strip Thumbnail Stage */}
-                  <div className="relative flex h-76 items-center justify-center overflow-hidden bg-cream/80 p-6">
-                    <div className="absolute top-3.5 left-3.5 flex items-center gap-1.5">
-                      <span className="rounded-full bg-ivory px-2.5 py-0.5 font-mono text-[10px] font-medium tracking-[0.18em] text-ink uppercase ring-1 ring-ink/[0.08]">
-                        {modeLabel(record.mode)}
-                      </span>
-                      {record.hasLiveClips && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-coral px-2.5 py-0.5 font-mono text-[10px] font-medium tracking-[0.18em] text-ivory uppercase">
-                          <Sparkle weight="light" className="h-2.5 w-2.5" />
-                          <span>LIVE</span>
-                        </span>
-                      )}
-                    </div>
-
+                  {/* Clean Strip Thumbnail Stage (Zero Overlaid Pills) */}
+                  <div className="relative flex h-76 items-center justify-center overflow-hidden bg-subtle p-6">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={record.thumbnailDataUrl}
                       alt={record.editor.title || 'Saved Koma strip'}
-                      className="max-h-full max-w-full rounded-sm object-contain shadow-[0_24px_52px_-20px_rgba(22,19,17,0.22),0_6px_18px_-8px_rgba(22,19,17,0.09)] ring-1 ring-ink/[0.08] transition-transform duration-700 ease-spring group-hover:scale-[1.03]"
+                      className="max-h-full max-w-full rounded-sm border border-line object-contain shadow-[0_20px_48px_-20px_rgba(0,0,0,0.22),0_6px_16px_-8px_rgba(0,0,0,0.09)] dark:shadow-[0_20px_48px_-16px_rgba(0,0,0,0.6)] transition-transform duration-700 ease-spring group-hover:scale-[1.03]"
                     />
                   </div>
 
                   {/* Metadata & Actions */}
                   <div className="flex flex-1 flex-col justify-between gap-5 p-5">
                     <div>
+                      <div className="mb-2 flex flex-wrap items-center gap-1.5">
+                        <span className="rounded-full border border-line bg-subtle px-2.5 py-0.5 font-mono text-[10px] font-medium tracking-[0.16em] text-ink uppercase">
+                          {modeLabel(record.mode)}
+                        </span>
+                        {record.hasLiveClips && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-accent px-2.5 py-0.5 font-mono text-[10px] font-medium tracking-[0.16em] text-[#FAFAFA] uppercase">
+                            <Sparkle weight="light" className="h-2.5 w-2.5" />
+                            <span>LIVE</span>
+                          </span>
+                        )}
+                      </div>
                       <h2 className="truncate font-display text-lg font-semibold tracking-[-0.015em] text-ink">
                         {record.editor.title || 'Untitled Strip'}
                       </h2>
@@ -248,22 +245,22 @@ export default function GalleryPage() {
                     </div>
 
                     {isConfirmingDelete ? (
-                      <div className="flex items-center justify-between gap-2 rounded-2xl bg-coral/[0.08] px-3.5 py-2.5 ring-1 ring-coral/30">
-                        <span className="text-xs font-medium text-coral-dark">
+                      <div className="flex items-center justify-between gap-2 rounded-2xl border border-accent/35 bg-accent/10 px-3.5 py-2.5">
+                        <span className="text-xs font-medium text-accent-fg">
                           Delete strip?
                         </span>
                         <div className="flex items-center gap-1.5">
                           <button
                             type="button"
                             onClick={() => setConfirmDeleteId(null)}
-                            className="rounded-full bg-ivory px-3 py-1 text-[11px] font-medium text-ink ring-1 ring-ink/[0.09] transition-transform duration-500 ease-spring active:scale-[0.97]"
+                            className="rounded-full border border-line-strong bg-surface px-3 py-1 text-[11px] font-medium text-ink transition-[background-color,transform] duration-500 ease-spring hover:bg-subtle active:scale-[0.97]"
                           >
                             Cancel
                           </button>
                           <button
                             type="button"
                             onClick={() => handleDelete(record.id)}
-                            className="rounded-full bg-coral px-3 py-1 text-[11px] font-medium text-ivory transition-[background-color,transform] duration-500 ease-spring hover:bg-coral-dark active:scale-[0.97]"
+                            className="rounded-full bg-accent px-3 py-1 text-[11px] font-medium text-[#FAFAFA] transition-[background-color,transform] duration-500 ease-spring hover:bg-accent-hover active:scale-[0.97]"
                           >
                             Confirm
                           </button>
@@ -273,7 +270,7 @@ export default function GalleryPage() {
                       <div className="flex items-center gap-2">
                         <Link
                           href={`/solo?edit=${encodeURIComponent(record.id)}`}
-                          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-ink px-4 py-2 text-xs font-medium text-ivory transition-[background-color,transform] duration-500 ease-spring hover:bg-[#24201c] active:scale-[0.98]"
+                          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-ink px-4 py-2 text-xs font-medium text-canvas transition-[background-color,transform] duration-500 ease-spring hover:bg-ink/90 active:scale-[0.98]"
                         >
                           <PencilSimple weight="light" className="h-3.5 w-3.5" />
                           <span>Re-edit</span>
@@ -284,7 +281,7 @@ export default function GalleryPage() {
                           disabled={isDownloading}
                           onClick={() => handleDownload(record)}
                           title="Download full-resolution PNG"
-                          className="inline-flex items-center justify-center gap-1.5 rounded-full bg-cream/80 px-3.5 py-2 text-xs font-medium text-ink ring-1 ring-ink/[0.08] transition-[background-color,transform,opacity] duration-500 ease-spring hover:bg-cream active:scale-[0.98] disabled:opacity-45"
+                          className="inline-flex items-center justify-center gap-1.5 rounded-full border border-line-strong bg-subtle px-3.5 py-2 text-xs font-medium text-ink transition-[background-color,transform,opacity] duration-500 ease-spring hover:bg-surface active:scale-[0.98] disabled:opacity-45"
                         >
                           {isDownloading ? (
                             <CircleNotch
@@ -304,7 +301,7 @@ export default function GalleryPage() {
                           type="button"
                           onClick={() => setConfirmDeleteId(record.id)}
                           aria-label={`Delete ${record.editor.title || 'strip'}`}
-                          className="inline-flex h-8.5 w-8.5 shrink-0 items-center justify-center rounded-full bg-ivory text-muted ring-1 ring-ink/[0.08] transition-[background-color,color,transform] duration-500 ease-spring hover:bg-coral/10 hover:text-coral hover:ring-coral/35 active:scale-95"
+                          className="inline-flex h-8.5 w-8.5 shrink-0 items-center justify-center rounded-full border border-line bg-surface text-muted transition-[background-color,color,border-color,transform] duration-500 ease-spring hover:border-accent/40 hover:bg-accent/10 hover:text-accent-fg active:scale-95"
                         >
                           <Trash weight="light" className="h-3.5 w-3.5" />
                         </button>

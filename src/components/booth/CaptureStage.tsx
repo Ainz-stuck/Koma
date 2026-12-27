@@ -238,20 +238,18 @@ function UploadStage({
   };
 
   return (
-    <div className="min-h-[100dvh] bg-darkroom px-4 pt-24 pb-10 text-ivory sm:px-6 sm:pb-16">
+    <div className="min-h-[100dvh] bg-darkroom px-4 pt-24 pb-10 text-[#F5F5F7] sm:px-6 sm:pb-16">
       <div className="mx-auto max-w-4xl">
         <Reveal>
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <Eyebrow tone="dark" dot>
-                Upload &amp; Craft Studio
-              </Eyebrow>
+              <Eyebrow tone="dark">Upload &amp; Craft Studio</Eyebrow>
               <h1 className="mt-3 font-display text-3xl font-semibold tracking-[-0.025em] sm:text-4xl">
-                Drop 1–6 favorite photos
+                Drop 1-6 favorite photos
               </h1>
-              <p className="mt-2 max-w-xl text-sm text-ivory/65">
+              <p className="mt-2 max-w-xl text-sm text-[#F5F5F7]/65">
                 Reorder your frames below, then decorate with Life4Cuts borders,
-                film filters, stickers &amp; ink.
+                film filters, stickers, and ink.
               </p>
             </div>
 
@@ -266,9 +264,9 @@ function UploadStage({
           </div>
         </Reveal>
 
-        {/* Double-Bezel Darkroom Dropzone */}
+        {/* Darkroom Dropzone */}
         <Reveal delayMs={60}>
-          <BezelCard variant="dark" radius="2xl" className="mt-8">
+          <BezelCard variant="dark" radius="2xl" className="mt-8" innerClassName="p-2">
             <div
               onDragOver={(e) => {
                 e.preventDefault();
@@ -285,21 +283,21 @@ function UploadStage({
                   fileInputRef.current?.click();
                 }
               }}
-              className={`relative flex cursor-pointer flex-col items-center justify-center rounded-[calc(2rem-0.375rem)] border border-dashed px-6 py-11 text-center transition-[background-color,border-color] duration-500 ease-spring focus-visible:ring-2 focus-visible:ring-coral/50 focus-visible:outline-none ${
+              className={`relative flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed px-6 py-11 text-center transition-[background-color,border-color] duration-500 ease-spring focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none ${
                 dragging
-                  ? 'border-coral bg-coral/12'
-                  : 'border-ivory/[0.16] bg-ivory/[0.02] hover:border-brass/55 hover:bg-ivory/[0.04]'
+                  ? 'border-accent bg-accent/12'
+                  : 'border-white/15 bg-white/[0.02] hover:border-white/30 hover:bg-white/[0.04]'
               }`}
             >
-              {/* Champagne brass viewfinder corner reticles */}
+              {/* Viewfinder corner reticles */}
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-4"
               >
-                <span className="absolute top-0 left-0 h-3.5 w-3.5 border-t border-l border-brass/50" />
-                <span className="absolute top-0 right-0 h-3.5 w-3.5 border-t border-r border-brass/50" />
-                <span className="absolute bottom-0 left-0 h-3.5 w-3.5 border-b border-l border-brass/50" />
-                <span className="absolute right-0 bottom-0 h-3.5 w-3.5 border-r border-b border-brass/50" />
+                <span className="absolute top-0 left-0 h-3.5 w-3.5 border-t border-l border-white/40" />
+                <span className="absolute top-0 right-0 h-3.5 w-3.5 border-t border-r border-white/40" />
+                <span className="absolute bottom-0 left-0 h-3.5 w-3.5 border-b border-l border-white/40" />
+                <span className="absolute right-0 bottom-0 h-3.5 w-3.5 border-r border-b border-white/40" />
               </div>
 
               <input
@@ -310,7 +308,7 @@ function UploadStage({
                 onChange={handleFileChange}
                 className="hidden"
               />
-              <div className="flex h-13 w-13 items-center justify-center rounded-full bg-ivory/[0.07] text-brass ring-1 ring-ivory/[0.12]">
+              <div className="flex h-13 w-13 items-center justify-center rounded-full border border-white/12 bg-white/[0.07] text-[#F25C4B]">
                 {processing ? (
                   <CircleNotch
                     size={24}
@@ -321,12 +319,12 @@ function UploadStage({
                   <UploadSimple size={24} weight="light" />
                 )}
               </div>
-              <p className="mt-4 font-display text-lg font-medium text-ivory">
+              <p className="mt-4 font-display text-lg font-medium text-[#F5F5F7]">
                 {processing
                   ? 'Preparing crisp studio frames…'
-                  : 'Click to browse or drag & drop photos here'}
+                  : 'Click to browse or drag and drop photos here'}
               </p>
-              <p className="mt-1.5 font-mono text-xs tracking-[0.08em] text-ivory/55">
+              <p className="mt-1.5 font-mono text-xs tracking-[0.08em] text-[#F5F5F7]/60">
                 {uploads.length} / 6 loaded · Recommended: {requiredCount} for
                 your selected layout
               </p>
@@ -335,7 +333,7 @@ function UploadStage({
         </Reveal>
 
         {uploadError && (
-          <p className="mt-3 font-mono text-xs text-coral" role="alert">
+          <p className="mt-3 font-mono text-xs text-[#F25C4B]" role="alert">
             {uploadError}
           </p>
         )}
@@ -350,14 +348,14 @@ function UploadStage({
                 radius="xl"
                 innerClassName="p-2.5"
               >
-                <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-black ring-1 ring-ivory/[0.08]">
+                <div className="relative aspect-[4/3] overflow-hidden rounded-xl border border-white/10 bg-black">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={item.dataUrl}
                     alt={`Uploaded photo ${idx + 1}`}
                     className="h-full w-full object-cover"
                   />
-                  <span className="absolute top-2 left-2 rounded-full bg-darkroom/90 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-ivory ring-1 ring-ivory/[0.14]">
+                  <span className="absolute top-2 left-2 rounded-full border border-white/15 bg-darkroom/90 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#F5F5F7]">
                     #{idx + 1}
                   </span>
                 </div>
@@ -369,7 +367,7 @@ function UploadStage({
                       disabled={idx === 0}
                       onClick={() => moveItem(idx, -1)}
                       aria-label={`Move photo ${idx + 1} left`}
-                      className="flex h-7 w-7 items-center justify-center rounded-full bg-ivory/[0.08] text-ivory/80 ring-1 ring-ivory/[0.1] transition-[transform,background-color] duration-300 ease-spring hover:bg-ivory/[0.16] active:scale-[0.95] disabled:opacity-30"
+                      className="flex h-7 w-7 items-center justify-center rounded-full border border-white/12 bg-white/[0.08] text-[#F5F5F7]/85 transition-[transform,background-color] duration-300 ease-spring hover:bg-white/[0.16] active:scale-[0.95] disabled:opacity-30"
                     >
                       <ArrowLeft size={14} weight="light" />
                     </button>
@@ -378,7 +376,7 @@ function UploadStage({
                       disabled={idx === uploads.length - 1}
                       onClick={() => moveItem(idx, 1)}
                       aria-label={`Move photo ${idx + 1} right`}
-                      className="flex h-7 w-7 items-center justify-center rounded-full bg-ivory/[0.08] text-ivory/80 ring-1 ring-ivory/[0.1] transition-[transform,background-color] duration-300 ease-spring hover:bg-ivory/[0.16] active:scale-[0.95] disabled:opacity-30"
+                      className="flex h-7 w-7 items-center justify-center rounded-full border border-white/12 bg-white/[0.08] text-[#F5F5F7]/85 transition-[transform,background-color] duration-300 ease-spring hover:bg-white/[0.16] active:scale-[0.95] disabled:opacity-30"
                     >
                       <ArrowRight size={14} weight="light" />
                     </button>
@@ -388,7 +386,7 @@ function UploadStage({
                     type="button"
                     onClick={() => removeItem(item.id)}
                     aria-label={`Remove photo ${idx + 1}`}
-                    className="flex h-7 w-7 items-center justify-center rounded-full bg-coral/15 text-coral ring-1 ring-coral/25 transition-[transform,background-color,color] duration-300 ease-spring hover:bg-coral hover:text-ivory active:scale-[0.95]"
+                    className="flex h-7 w-7 items-center justify-center rounded-full border border-accent/35 bg-accent/15 text-[#F25C4B] transition-[transform,background-color,color] duration-300 ease-spring hover:bg-accent hover:text-[#FAFAFA] active:scale-[0.95]"
                   >
                     <Trash size={14} weight="light" />
                   </button>
@@ -401,9 +399,9 @@ function UploadStage({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="flex h-full min-h-[156px] w-full flex-col items-center justify-center gap-2.5 rounded-xl border border-dashed border-ivory/[0.16] bg-ivory/[0.02] text-xs font-medium text-ivory/65 transition-[border-color,color,background-color] duration-300 ease-spring hover:border-brass/55 hover:bg-ivory/[0.05] hover:text-ivory"
+                  className="flex h-full min-h-[156px] w-full flex-col items-center justify-center gap-2.5 rounded-xl border border-dashed border-white/15 bg-white/[0.02] text-xs font-medium text-[#F5F5F7]/65 transition-[border-color,color,background-color] duration-300 ease-spring hover:border-white/30 hover:bg-white/[0.05] hover:text-[#F5F5F7]"
                 >
-                  <Images size={22} weight="light" className="text-brass" />
+                  <Images size={22} weight="light" className="text-[#F25C4B]" />
                   <span>Add photo ({6 - uploads.length} left)</span>
                 </button>
               </BezelCard>
@@ -411,14 +409,14 @@ function UploadStage({
           </div>
         )}
 
-        {/* Double-Bezel Footer CTA */}
+        {/* Footer CTA */}
         <BezelCard
           variant="dark"
           radius="xl"
           className="mt-8"
           innerClassName="flex flex-wrap items-center justify-between gap-4 px-5 py-4"
         >
-          <p className="font-mono text-xs tracking-[0.06em] text-ivory/65">
+          <p className="font-mono text-xs tracking-[0.06em] text-[#F5F5F7]/65">
             {uploads.length === 0
               ? 'Add at least 1 photo to continue'
               : `${uploads.length} photo${uploads.length === 1 ? '' : 's'} ready for the darkroom`}
@@ -863,7 +861,7 @@ function CameraCaptureStage({
   );
 
   const renderRemoteCamera = () => (
-    <div className="relative h-full w-full overflow-hidden bg-[#181411]">
+    <div className="relative h-full w-full overflow-hidden bg-[#141417]">
       {remoteStream ? (
         <video
           ref={remoteVideoRef}
@@ -876,7 +874,7 @@ function CameraCaptureStage({
           }}
         />
       ) : (
-        <div className="flex h-full w-full items-center justify-center font-mono text-xs text-ivory/55">
+        <div className="flex h-full w-full items-center justify-center font-mono text-xs text-[#F5F5F7]/55">
           {partner?.name ?? 'Partner'} camera stream
         </div>
       )}
@@ -884,22 +882,22 @@ function CameraCaptureStage({
   );
 
   return (
-    <div className="relative flex min-h-[100dvh] flex-col justify-between overflow-hidden bg-darkroom pt-24 pb-10 text-ivory">
-      {/* ── VELVET CURTAIN REVEAL ───────────────────────────────────────────── */}
+    <div className="relative flex min-h-[100dvh] flex-col justify-between overflow-hidden bg-darkroom pt-24 pb-10 text-[#F5F5F7]">
+      {/* VELVET CURTAIN REVEAL */}
       {curtainVisible && (
         <div
           aria-hidden="true"
           className="pointer-events-none fixed inset-0 z-50 flex overflow-hidden"
         >
           <div
-            className="animate-curtain-left h-full w-1/2 border-r-2 border-brass/70"
+            className="animate-curtain-left h-full w-1/2 border-r border-white/25"
             style={{
               background:
                 'repeating-linear-gradient(90deg, #3B1117 0px, #591823 28px, #2A0A0F 56px)',
             }}
           />
           <div
-            className="animate-curtain-right h-full w-1/2 border-l-2 border-brass/70"
+            className="animate-curtain-right h-full w-1/2 border-l border-white/25"
             style={{
               background:
                 'repeating-linear-gradient(90deg, #2A0A0F 0px, #591823 28px, #3B1117 56px)',
@@ -908,7 +906,7 @@ function CameraCaptureStage({
         </div>
       )}
 
-      {/* ── SHUTTER FLASH OVERLAY ───────────────────────────────────────────── */}
+      {/* SHUTTER FLASH OVERLAY */}
       {flashing && (
         <div
           key={flashKey}
@@ -917,11 +915,11 @@ function CameraCaptureStage({
         />
       )}
 
-      {/* ── TOP HUD (NO INLINE BACKDROP-BLUR) ───────────────────────────────── */}
+      {/* TOP HUD */}
       <div className="relative z-20 mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-3 px-4 sm:px-6">
         <div className="flex items-center gap-2.5">
-          <div className="inline-flex items-center gap-2 rounded-full bg-[#161310] px-3.5 py-1.5 font-mono text-xs font-medium tracking-[0.14em] text-ivory ring-1 ring-ivory/[0.12]">
-            <span className="h-2 w-2 animate-pulse rounded-full bg-coral" />
+          <div className="inline-flex items-center gap-2 rounded-full border border-white/12 bg-[#161619] px-3.5 py-1.5 font-mono text-xs font-medium tracking-[0.14em] text-[#F5F5F7]">
+            <span className="h-2 w-2 animate-pulse rounded-full bg-accent" />
             <span>
               SHOT{' '}
               {String(Math.min(activeShotIndex + 1, totalShots)).padStart(
@@ -932,16 +930,20 @@ function CameraCaptureStage({
             </span>
           </div>
 
-          <span className="hidden rounded-full bg-ivory/[0.06] px-3 py-1.5 font-mono text-[10px] tracking-[0.2em] text-ivory/65 uppercase ring-1 ring-ivory/[0.09] sm:inline-block">
+          <span className="hidden rounded-full border border-white/10 bg-white/[0.06] px-3 py-1.5 font-mono text-[10px] tracking-[0.2em] text-[#F5F5F7]/70 uppercase sm:inline-block">
             {activeFilter.name}
           </span>
         </div>
 
         {/* Pose Prompt Banner */}
         {currentPrompt && !developing && (
-          <div className="order-3 flex w-full items-center justify-center gap-2 rounded-full bg-[#1D1711] px-4 py-2 text-center ring-1 ring-brass/45 sm:order-2 sm:w-auto">
-            <Sparkle size={16} weight="light" className="shrink-0 text-brass" />
-            <span className="font-display text-sm font-medium text-ivory sm:text-base">
+          <div className="order-3 flex w-full items-center justify-center gap-2 rounded-full border border-[#F25C4B]/45 bg-[#161619] px-4 py-2 text-center sm:order-2 sm:w-auto">
+            <Sparkle
+              size={16}
+              weight="light"
+              className="shrink-0 text-[#F25C4B]"
+            />
+            <span className="font-display text-sm font-medium text-[#F5F5F7] sm:text-base">
               {currentPrompt}
             </span>
           </div>
@@ -954,10 +956,10 @@ function CameraCaptureStage({
               type="button"
               onClick={onToggleMic}
               aria-pressed={micEnabled}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium ring-1 transition-[transform,background-color,color] duration-300 ease-spring active:scale-[0.98] ${
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium whitespace-nowrap transition-[transform,background-color,color] duration-300 ease-spring active:scale-[0.98] ${
                 micEnabled
-                  ? 'bg-coral text-ivory ring-coral'
-                  : 'bg-[#161310] text-ivory/80 ring-ivory/[0.14] hover:bg-ivory/[0.12]'
+                  ? 'border-accent bg-accent text-[#FAFAFA]'
+                  : 'border-white/15 bg-[#161619] text-[#F5F5F7]/85 hover:bg-white/[0.12]'
               }`}
             >
               {micEnabled ? (
@@ -974,7 +976,7 @@ function CameraCaptureStage({
           <button
             type="button"
             onClick={onCancel}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[#161310] px-3.5 py-1.5 text-xs font-medium text-ivory/85 ring-1 ring-ivory/[0.14] transition-[transform,background-color,color] duration-300 ease-spring hover:bg-ivory/[0.14] hover:text-ivory active:scale-[0.98]"
+            className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#161619] px-3.5 py-1.5 text-xs font-medium whitespace-nowrap text-[#F5F5F7]/85 transition-[transform,background-color,color] duration-300 ease-spring hover:bg-white/[0.14] hover:text-[#F5F5F7] active:scale-[0.98]"
           >
             <X size={14} weight="light" />
             <span>Exit</span>
@@ -982,7 +984,7 @@ function CameraCaptureStage({
         </div>
       </div>
 
-      {/* ── MAIN DOUBLE-BEZEL VIEWFINDER STAGE ──────────────────────────────── */}
+      {/* MAIN VIEWFINDER STAGE */}
       <div className="relative mx-auto my-5 flex w-full max-w-5xl flex-1 items-center justify-center px-4 sm:px-6">
         <BezelCard
           variant="dark"
@@ -990,7 +992,7 @@ function CameraCaptureStage({
           className="w-full"
           innerClassName="p-2 sm:p-2.5"
         >
-          <div className="relative aspect-[4/3] max-h-[60dvh] w-full overflow-hidden rounded-[1.25rem] bg-black ring-1 ring-ivory/[0.08]">
+          <div className="relative aspect-[4/3] max-h-[60dvh] w-full overflow-hidden rounded-xl border border-white/10 bg-black">
             {mode === 'duo' ? (
               <div className="grid h-full w-full grid-cols-2">
                 {mySeat === 0 ? (
@@ -1006,14 +1008,14 @@ function CameraCaptureStage({
                 )}
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-ivory/25"
+                  className="pointer-events-none absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-white/25"
                 />
               </div>
             ) : (
               renderLocalCamera()
             )}
 
-            {/* Non-Captured Champagne-Brass SVG Pose Guide Overlay */}
+            {/* Non-Captured SVG Pose Guide Overlay */}
             {!developing && (
               <PoseGuideOverlay
                 guideId={settings.poseGuide}
@@ -1021,15 +1023,15 @@ function CameraCaptureStage({
               />
             )}
 
-            {/* Fine champagne-brass viewfinder corner reticles */}
+            {/* Viewfinder corner reticles */}
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-4 sm:inset-5"
             >
-              <span className="absolute top-0 left-0 h-5 w-5 border-t border-l border-brass/65" />
-              <span className="absolute top-0 right-0 h-5 w-5 border-t border-r border-brass/65" />
-              <span className="absolute bottom-0 left-0 h-5 w-5 border-b border-l border-brass/65" />
-              <span className="absolute right-0 bottom-0 h-5 w-5 border-r border-b border-brass/65" />
+              <span className="absolute top-0 left-0 h-5 w-5 border-t border-l border-white/50" />
+              <span className="absolute top-0 right-0 h-5 w-5 border-t border-r border-white/50" />
+              <span className="absolute bottom-0 left-0 h-5 w-5 border-b border-l border-white/50" />
+              <span className="absolute right-0 bottom-0 h-5 w-5 border-r border-b border-white/50" />
             </div>
 
             {/* Big Tactile Countdown Overlay */}
@@ -1037,7 +1039,7 @@ function CameraCaptureStage({
               <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
                 <div
                   key={countdownKey}
-                  className="animate-countdown-pop flex h-32 w-32 items-center justify-center rounded-full bg-darkroom/75 font-display text-7xl font-semibold text-ivory ring-1 ring-brass/55 sm:h-40 sm:w-40 sm:text-8xl"
+                  className="animate-countdown-pop flex h-32 w-32 items-center justify-center rounded-full border border-[#F25C4B]/60 bg-darkroom/80 font-display text-7xl font-semibold text-[#F5F5F7] sm:h-40 sm:w-40 sm:text-8xl"
                 >
                   {countdownDigit}
                 </div>
@@ -1050,12 +1052,12 @@ function CameraCaptureStage({
                 <CircleNotch
                   size={34}
                   weight="light"
-                  className="animate-spin text-brass"
+                  className="animate-spin text-[#F25C4B]"
                 />
-                <p className="font-display text-lg font-medium text-ivory">
+                <p className="font-display text-lg font-medium text-[#F5F5F7]">
                   {developing
                     ? mode === 'duo'
-                      ? 'Developing film & pairing with partner…'
+                      ? 'Developing film and pairing with partner…'
                       : 'Developing your film strip…'
                     : 'Syncing shutters with partner…'}
                 </p>
@@ -1085,7 +1087,7 @@ function CameraCaptureStage({
         </BezelCard>
       </div>
 
-      {/* ── BOTTOM RAIL: FILM THUMBNAILS + DUO REACTIONS & CHAT ─────────────── */}
+      {/* BOTTOM RAIL: FILM THUMBNAILS + DUO REACTIONS & CHAT */}
       <div className="relative z-20 mx-auto w-full max-w-5xl px-4 sm:px-6">
         <BezelCard
           variant="dark"
@@ -1104,10 +1106,10 @@ function CameraCaptureStage({
                   key={idx}
                   className={`relative h-12 w-16 shrink-0 overflow-hidden rounded-xl transition-[transform,box-shadow,border-color] duration-300 ease-spring sm:h-14 sm:w-20 ${
                     isCurrent
-                      ? 'ring-2 ring-coral'
+                      ? 'ring-2 ring-accent'
                       : pairedShot || thumbUrl
-                        ? 'ring-1 ring-brass/65'
-                        : 'bg-black/50 ring-1 ring-ivory/[0.12]'
+                        ? 'border border-white/30'
+                        : 'border border-white/12 bg-black/50'
                   }`}
                 >
                   {pairedShot?.leftDataUrl && pairedShot?.rightDataUrl ? (
@@ -1133,7 +1135,7 @@ function CameraCaptureStage({
                       className="h-full w-full object-cover"
                     />
                   ) : (
-                    <div className="flex h-full w-full items-center justify-center font-mono text-[10px] text-ivory/40">
+                    <div className="flex h-full w-full items-center justify-center font-mono text-[10px] text-[#F5F5F7]/45">
                       {String(idx + 1).padStart(2, '0')}
                     </div>
                   )}
@@ -1145,7 +1147,7 @@ function CameraCaptureStage({
           {/* Duo Quick Reaction Dock + Collapsible Chat Toggle */}
           {mode === 'duo' && (
             <div className="flex items-center gap-2">
-              <div className="flex items-center gap-1 rounded-full bg-darkroom/75 px-2 py-1 ring-1 ring-ivory/[0.1]">
+              <div className="flex items-center gap-1 rounded-full border border-white/10 bg-darkroom/80 px-2 py-1">
                 {QUICK_REACTIONS.map((emoji) => (
                   <button
                     key={emoji}
@@ -1162,16 +1164,16 @@ function CameraCaptureStage({
               <button
                 type="button"
                 onClick={() => setChatOpen((prev) => !prev)}
-                className={`relative inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium ring-1 transition-[transform,background-color,color] duration-300 ease-spring active:scale-[0.98] ${
+                className={`relative inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium whitespace-nowrap transition-[transform,background-color,color] duration-300 ease-spring active:scale-[0.98] ${
                   chatOpen
-                    ? 'bg-brass text-darkroom ring-brass'
-                    : 'bg-ivory/[0.08] text-ivory ring-ivory/[0.14] hover:bg-ivory/[0.15]'
+                    ? 'border-accent bg-accent text-[#FAFAFA]'
+                    : 'border-white/15 bg-white/[0.08] text-[#F5F5F7] hover:bg-white/[0.15]'
                 }`}
               >
                 <ChatCircle size={15} weight="light" />
                 <span className="hidden sm:inline">Chat</span>
                 {unreadChat > 0 && (
-                  <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-coral px-1 font-mono text-[10px] text-ivory">
+                  <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 font-mono text-[10px] text-[#FAFAFA]">
                     {unreadChat}
                   </span>
                 )}
@@ -1180,78 +1182,76 @@ function CameraCaptureStage({
           )}
         </BezelCard>
 
-        {/* Floating Duo Mini Chat Drawer Overlay (keeps backdrop-blur-2xl) */}
+        {/* Floating Duo Mini Chat Drawer Overlay */}
         {mode === 'duo' && chatOpen && (
-          <div className="koma-shadow-ambient absolute right-4 bottom-24 z-30 w-72 rounded-[1.75rem] bg-darkroom/82 p-1.5 ring-1 ring-ivory/[0.14] backdrop-blur-2xl sm:right-6 sm:w-80">
-            <div className="overflow-hidden rounded-[calc(1.75rem-0.375rem)] bg-[#161310]/88 ring-1 ring-ivory/[0.06]">
-              <div className="flex items-center justify-between border-b border-ivory/[0.08] px-4 py-3">
-                <span className="font-mono text-[10px] font-semibold tracking-[0.2em] text-brass uppercase">
-                  Booth Chat
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setChatOpen(false)}
-                  aria-label="Close chat"
-                  className="flex h-7 w-7 items-center justify-center rounded-full text-ivory/60 transition-colors duration-300 ease-spring hover:bg-ivory/10 hover:text-ivory"
-                >
-                  <X size={14} weight="light" />
-                </button>
-              </div>
+          <div className="koma-shadow-ambient absolute right-4 bottom-24 z-30 w-72 overflow-hidden rounded-2xl border border-white/15 bg-[#161619]/95 backdrop-blur-2xl sm:right-6 sm:w-80">
+            <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+              <span className="font-mono text-[10px] font-semibold tracking-[0.2em] text-[#F25C4B] uppercase">
+                Booth Chat
+              </span>
+              <button
+                type="button"
+                onClick={() => setChatOpen(false)}
+                aria-label="Close chat"
+                className="flex h-7 w-7 items-center justify-center rounded-full text-[#F5F5F7]/65 transition-colors duration-300 ease-spring hover:bg-white/10 hover:text-[#F5F5F7]"
+              >
+                <X size={14} weight="light" />
+              </button>
+            </div>
 
-              <div className="max-h-48 space-y-2.5 overflow-y-auto px-4 py-3 text-xs">
-                {messages.length === 0 ? (
-                  <p className="py-4 text-center text-ivory/45">
-                    Send a quick note to your booth partner…
-                  </p>
-                ) : (
-                  messages.slice(-30).map((msg) => {
-                    const isMine = msg.senderId === me?.id;
-                    return (
+            <div className="max-h-48 space-y-2.5 overflow-y-auto px-4 py-3 text-xs">
+              {messages.length === 0 ? (
+                <p className="py-4 text-center text-[#F5F5F7]/50">
+                  Send a quick note to your booth partner…
+                </p>
+              ) : (
+                messages.slice(-30).map((msg) => {
+                  const isMine = msg.senderId === me?.id;
+                  return (
+                    <div
+                      key={msg.id}
+                      className={`flex flex-col ${
+                        isMine ? 'items-end' : 'items-start'
+                      }`}
+                    >
+                      <span className="mb-0.5 font-mono text-[9px] text-[#F5F5F7]/50">
+                        {isMine ? 'You' : msg.senderName}
+                      </span>
                       <div
-                        key={msg.id}
-                        className={`flex flex-col ${
-                          isMine ? 'items-end' : 'items-start'
+                        className={`max-w-[85%] rounded-2xl px-3 py-1.5 ${
+                          isMine
+                            ? 'bg-accent text-[#FAFAFA]'
+                            : 'bg-white/[0.1] text-[#F5F5F7]'
                         }`}
                       >
-                        <span className="mb-0.5 font-mono text-[9px] text-ivory/45">
-                          {isMine ? 'You' : msg.senderName}
-                        </span>
-                        <div
-                          className={`max-w-[85%] rounded-2xl px-3 py-1.5 ${
-                            isMine
-                              ? 'bg-coral text-ivory'
-                              : 'bg-ivory/[0.1] text-ivory'
-                          }`}
-                        >
-                          {msg.text}
-                        </div>
+                        {msg.text}
                       </div>
-                    );
-                  })
-                )}
-              </div>
-
-              <form
-                onSubmit={handleChatSubmit}
-                className="flex items-center gap-1.5 border-t border-ivory/[0.08] p-2.5"
-              >
-                <input
-                  type="text"
-                  value={chatInput}
-                  onChange={(e) => setChatInput(e.target.value.slice(0, 280))}
-                  placeholder="Say hi…"
-                  className="min-w-0 flex-1 rounded-full bg-ivory/[0.08] px-3.5 py-2 text-xs text-ivory ring-1 ring-ivory/[0.1] placeholder:text-ivory/40 focus:ring-brass focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  disabled={!chatInput.trim()}
-                  aria-label="Send message"
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-coral text-ivory transition-[transform,background-color] duration-300 ease-spring hover:bg-coral-dark active:scale-[0.95] disabled:opacity-40"
-                >
-                  <PaperPlaneTilt size={14} weight="light" />
-                </button>
-              </form>
+                    </div>
+                  );
+                })
+              )}
             </div>
+
+            <form
+              onSubmit={handleChatSubmit}
+              className="flex items-center gap-1.5 border-t border-white/10 p-2.5"
+            >
+              <input
+                type="text"
+                value={chatInput}
+                onChange={(e) => setChatInput(e.target.value.slice(0, 280))}
+                placeholder="Say hi…"
+                className="min-w-0 flex-1 rounded-full border border-white/15 bg-white/[0.08] px-3.5 py-2 text-xs text-[#F5F5F7] placeholder:text-[#F5F5F7]/45 focus:border-[#F25C4B] focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={!chatInput.trim()}
+                aria-label="Send message"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-[#FAFAFA] transition-[transform,background-color] duration-300 ease-spring hover:bg-accent-hover active:scale-[0.95] disabled:opacity-40"
+              >
+                <PaperPlaneTilt size={14} weight="light" />
+              </button>
+            </form>
           </div>
         )}
       </div>

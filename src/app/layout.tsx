@@ -1,18 +1,7 @@
 import type { Metadata, Viewport } from 'next';
-import {
-  Caveat,
-  Fraunces,
-  JetBrains_Mono,
-  Plus_Jakarta_Sans,
-} from 'next/font/google';
+import { Caveat, JetBrains_Mono, Plus_Jakarta_Sans } from 'next/font/google';
 import { Navbar } from '@/components/Navbar';
 import './globals.css';
-
-const fraunces = Fraunces({
-  subsets: ['latin'],
-  variable: '--font-fraunces',
-  display: 'swap',
-});
 
 const plusJakarta = Plus_Jakarta_Sans({
   subsets: ['latin'],
@@ -32,14 +21,19 @@ const caveat = Caveat({
   display: 'swap',
 });
 
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('koma:theme');var d=t==='dark'||(t!=='light'&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.classList.toggle('dark',d);}catch(e){}})();`;
+
 export const metadata: Metadata = {
-  title: 'Koma — Online Photobooth Studio',
+  title: 'Koma - Online Photobooth Studio',
   description:
     'Solo & real-time Duo online photobooth studio with synchronized split-screen capture, virtual scenes, collaborative strip editing, and instant prints.',
 };
 
 export const viewport: Viewport = {
-  themeColor: '#FDFBF7',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#FAFAFA' },
+    { media: '(prefers-color-scheme: dark)', color: '#0E0E10' },
+  ],
 };
 
 export default function RootLayout({
@@ -50,10 +44,13 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${fraunces.variable} ${plusJakarta.variable} ${jetbrainsMono.variable} ${caveat.variable}`}
+      suppressHydrationWarning
+      className={`${plusJakarta.variable} ${jetbrainsMono.variable} ${caveat.variable}`}
     >
-      <body className="koma-paper text-ink antialiased selection:bg-coral/20 selection:text-ink">
-        <div className="koma-grain" aria-hidden="true" />
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
+      <body className="bg-canvas text-ink antialiased selection:bg-accent/20 selection:text-ink">
         <div className="flex min-h-[100dvh] flex-col">
           <Navbar />
           <main className="flex-1">{children}</main>
