@@ -64,6 +64,45 @@ body {
   min-height: 100dvh;
 }
 
+/* Global keyboard focus indicator fallback */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[role="button"]:focus-visible,
+[role="tab"]:focus-visible {
+  outline: 2px solid var(--accent-fg);
+  outline-offset: 2px;
+}
+
+/* Skip-to-main-content link (keyboard-only until focused) */
+.koma-skip-link {
+  position: fixed;
+  top: 1rem;
+  left: 1rem;
+  z-index: 60;
+  transform: translateY(-200%);
+  border-radius: 9999px;
+  background-color: var(--fg-ink);
+  color: var(--bg-canvas);
+  padding: 0.625rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  box-shadow: 0 12px 28px -10px rgba(0, 0, 0, 0.35);
+  transition: transform 0.15s ease;
+}
+
+.koma-skip-link:focus-visible {
+  transform: translateY(0);
+}
+
+/* Off-screen rendering optimization for long grids */
+.koma-cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 280px;
+}
+
 /* Custom weighted spring easing & diffused ambient elevation */
 .ease-spring {
   transition-timing-function: cubic-bezier(0.32, 0.72, 0, 1);

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -12,6 +12,7 @@ import {
   SpeakerSlash,
   Sun,
 } from '@phosphor-icons/react';
+import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { isMuted, toggleMuted } from '@/lib/sound';
 
 const DRAWER_LINKS = [
@@ -52,6 +53,14 @@ export function Navbar() {
   const [muted, setMuted] = useState(false);
   const [isDark, setIsDark] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const drawerRef = useRef<HTMLDivElement | null>(null);
+  const menuBtnRef = useRef<HTMLButtonElement | null>(null);
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
+
+  useFocusTrap(drawerRef, menuOpen, {
+    onEscape: closeMenu,
+    returnFocusRef: menuBtnRef,
+  });
 
   useEffect(() => {
     setMuted(isMuted());
@@ -99,18 +108,13 @@ export function Navbar() {
     setMenuOpen(false);
   }, [pathname]);
 
-  // Close drawer on Escape & prevent background scroll while open
+  // Prevent background scroll while drawer is open (Escape & focus handled by useFocusTrap)
   useEffect(() => {
     if (!menuOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMenuOpen(false);
-    };
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    window.addEventListener('keydown', onKeyDown);
     return () => {
       document.body.style.overflow = prevOverflow;
-      window.removeEventListener('keydown', onKeyDown);
     };
   }, [menuOpen]);
 
@@ -180,6 +184,7 @@ export function Navbar() {
 
             <Link
               href="/?home=1"
+              aria-current={isStudio ? 'page' : undefined}
               className={`inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-xs font-medium transition-[background-color,color,transform] duration-200 ease-spring active:scale-[0.98] ${
                 menuOpen
                   ? isStudio
@@ -190,12 +195,13 @@ export function Navbar() {
                     : 'text-muted hover:bg-subtle hover:text-ink'
               }`}
             >
-              <Sparkle size={14} weight="light" />
+              <Sparkle size={14} weight="light" aria-hidden="true" />
               <span>Studio</span>
             </Link>
 
             <Link
               href="/solo"
+              aria-current={isSolo ? 'page' : undefined}
               className={`inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-xs font-medium transition-[background-color,color,transform] duration-200 ease-spring active:scale-[0.98] ${
                 menuOpen
                   ? isSolo
@@ -211,6 +217,7 @@ export function Navbar() {
 
             <Link
               href="/gallery"
+              aria-current={isGallery ? 'page' : undefined}
               className={`inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-xs font-medium transition-[background-color,color,transform] duration-200 ease-spring active:scale-[0.98] ${
                 menuOpen
                   ? isGallery
@@ -221,7 +228,7 @@ export function Navbar() {
                     : 'text-muted hover:bg-subtle hover:text-ink'
               }`}
             >
-              <FilmStrip size={14} weight="light" />
+              <FilmStrip size={14} weight="light" aria-hidden="true" />
               <span>Film Roll</span>
             </Link>
           </nav>
@@ -240,14 +247,14 @@ export function Navbar() {
             aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
             aria-pressed={isDark}
             title={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
-            className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-[background-color,color,transform] duration-200 ease-spring active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 ${
+            className={`relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-[background-color,color,transform] duration-200 ease-spring active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 after:absolute after:-inset-1 sm:after:inset-0 ${
               menuOpen
                 ? 'bg-white/[0.08] text-[#F5F5F7] hover:bg-white/[0.16]'
                 : 'text-muted hover:bg-subtle hover:text-ink'
             }`}
           >
-            <Moon size={15} weight="light" className="block dark:hidden" />
-            <Sun size={15} weight="light" className="hidden dark:block" />
+            <Moon size={15} weight="light" className="block dark:hidden" aria-hidden="true" />
+            <Sun size={15} weight="light" className="hidden dark:block" aria-hidden="true" />
           </button>
 
           {/* SFX Mute Toggle */}
@@ -257,7 +264,7 @@ export function Navbar() {
             aria-label={muted ? 'Unmute studio sounds' : 'Mute studio sounds'}
             aria-pressed={muted}
             title={muted ? 'Unmute studio sounds' : 'Mute studio sounds'}
-            className={`inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-xs font-medium transition-[background-color,color,transform] duration-200 ease-spring active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 ${
+            className={`relative inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-xs font-medium transition-[background-color,color,transform] duration-200 ease-spring active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 after:absolute after:-inset-1 sm:after:inset-0 ${
               menuOpen
                 ? 'bg-white/[0.08] text-[#F5F5F7] hover:bg-white/[0.16]'
                 : muted
@@ -266,9 +273,9 @@ export function Navbar() {
             }`}
           >
             {muted ? (
-              <SpeakerSlash size={15} weight="light" className="text-accent-fg" />
+              <SpeakerSlash size={15} weight="light" className="text-accent-fg" aria-hidden="true" />
             ) : (
-              <SpeakerHigh size={15} weight="light" />
+              <SpeakerHigh size={15} weight="light" aria-hidden="true" />
             )}
             <span className="hidden font-mono text-[10px] uppercase tracking-[0.16em] sm:inline">
               {muted ? 'Muted' : 'SFX'}
@@ -277,6 +284,7 @@ export function Navbar() {
 
           {/* 2-Line Morphing Hamburger Button */}
           <button
+            ref={menuBtnRef}
             type="button"
             onClick={() => setMenuOpen((prev) => !prev)}
             aria-expanded={menuOpen}
@@ -284,7 +292,7 @@ export function Navbar() {
             aria-label={
               menuOpen ? 'Close navigation menu' : 'Open navigation menu'
             }
-            className={`relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-[background-color,color,transform] duration-200 ease-spring active:scale-[0.95] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 ${
+            className={`relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-[background-color,color,transform] duration-200 ease-spring active:scale-[0.95] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 after:absolute after:-inset-1 sm:after:inset-0 ${
               menuOpen
                 ? 'bg-[#F5F5F7] text-[#0E0E10]'
                 : 'bg-ink text-canvas hover:bg-ink/90'
@@ -310,11 +318,14 @@ export function Navbar() {
 
       {/* Full-Screen Editorial Overlay Menu */}
       <div
+        ref={drawerRef}
         id="koma-studio-menu"
         role="dialog"
         aria-modal="true"
         aria-label="Studio navigation"
         aria-hidden={!menuOpen}
+        inert={!menuOpen ? true : undefined}
+        tabIndex={-1}
         onClick={(e) => {
           if (e.target === e.currentTarget) setMenuOpen(false);
         }}

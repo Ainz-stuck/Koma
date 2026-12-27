@@ -19,6 +19,7 @@ const caveat = Caveat({
   subsets: ['latin'],
   variable: '--font-caveat',
   display: 'swap',
+  preload: false,
 });
 
 const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('koma:theme');var d=t==='dark'||(t!=='light'&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.classList.toggle('dark',d);}catch(e){}})();`;
@@ -51,9 +52,14 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body className="bg-canvas text-ink antialiased selection:bg-accent/20 selection:text-ink">
+        <a href="#main-content" className="koma-skip-link">
+          Skip to main content
+        </a>
         <div className="flex min-h-[100dvh] flex-col">
           <Navbar />
-          <main className="flex-1">{children}</main>
+          <main id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">
+            {children}
+          </main>
         </div>
       </body>
     </html>

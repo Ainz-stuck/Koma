@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import QRCode from 'qrcode';
 import {
   ArrowSquareOut,
   ArrowUpRight,
@@ -38,6 +37,7 @@ import {
 } from '@/lib/stripRenderer';
 import { saveStripSnapshot } from '@/lib/galleryDb';
 import { playPhotoDrop } from '@/lib/sound';
+import { useFocusTrap } from '@/hooks/useFocusTrap';
 import {
   BezelCard,
   Eyebrow,
@@ -104,34 +104,38 @@ export function ExportShareModal({
   const [shareError, setShareError] = useState<string | null>(null);
   const [shareResult, setShareResult] = useState<ShareResult | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [statusMessage, setStatusMessage] = useState('');
+  const modalRef = useRef<HTMLDivElement | null>(null);
+  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  useFocusTrap(modalRef, open, {
+    onEscape: onClose,
+    initialFocusRef: closeBtnRef,
+  });
 
   const hasLiveClips = useMemo(
     () => hasAnyLiveFrames(editor, shots, selectedIndices),
     [editor, shots, selectedIndices]
   );
 
-  // Reset transient feedback when closed
+  // Reset transient feedback when closed and lock background scroll while open
   useEffect(() => {
     if (!open) {
       setExportError(null);
       setShareError(null);
       setCopiedLink(false);
       setDoneKinds({});
+      setStatusMessage('');
       return;
     }
 
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
     return () => {
-      window.removeEventListener('keydown', onKeyDown);
       document.body.style.overflow = prevOverflow;
     };
-  }, [open, onClose]);
+  }, [open]);
 
   // Auto-save current strip into IndexedDB Film Roll when modal opens
   useEffect(() => {
@@ -215,6 +219,7 @@ export function ExportShareModal({
       downloadBlob(blob, filename);
       playPhotoDrop();
       setDoneKinds((prev) => ({ ...prev, [kind]: true }));
+      setStatusMessage(`Downloaded ${filename}.`);
     } catch (err) {
       setExportError(
         err instanceof Error ? err.message : 'Export failed. Please try again.'
@@ -285,6 +290,7 @@ export function ExportShareModal({
         ? relUrl
         : `${window.location.origin}${relUrl}`;
 
+      const QRCode = (await import('qrcode')).default;
       const qrDataUrl = await QRCode.toDataURL(fullUrl, {
         width: 220,
         margin: 2,
@@ -298,6 +304,7 @@ export function ExportShareModal({
         hasGif: Boolean(data.hasGif),
         qrDataUrl,
       });
+      setStatusMessage('Share link and QR code are ready.');
       playPhotoDrop();
     } catch (err) {
       setShareError(
@@ -313,6 +320,7 @@ export function ExportShareModal({
     try {
       await navigator.clipboard.writeText(shareResult.fullUrl);
       setCopiedLink(true);
+      setStatusMessage('Share link copied to clipboard.');
       window.setTimeout(() => setCopiedLink(false), 2000);
     } catch {
       // Fallback for restricted clipboard contexts
@@ -380,9 +388,14 @@ export function ExportShareModal({
     >
       {/* Crisp Architectural Modal Enclosure */}
       <div
-        className="relative flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-line bg-surface text-ink shadow-[0_36px_90px_-24px_rgba(0,0,0,0.55)]"
+        ref={modalRef}
+        tabIndex={-1}
+        className="relative flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-line bg-surface text-ink shadow-[0_36px_90px_-24px_rgba(0,0,0,0.55)] focus:outline-none"
         onClick={(e) => e.stopPropagation()}
       >
+        <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+          {statusMessage}
+        </div>
         {/* Header */}
         <div className="flex items-start justify-between gap-4 border-b border-line bg-subtle px-5 py-4 sm:px-6 sm:py-5">
           <div>
@@ -405,12 +418,13 @@ export function ExportShareModal({
             </p>
           </div>
           <button
+            ref={closeBtnRef}
             type="button"
             onClick={onClose}
             aria-label="Close export modal"
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line-strong bg-surface text-ink transition-[background-color,color,border-color,transform] duration-500 ease-spring hover:border-ink hover:bg-ink hover:text-canvas active:scale-95"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-line-strong bg-surface text-ink transition-[background-color,color,border-color,transform] duration-500 ease-spring hover:border-ink hover:bg-ink hover:text-canvas active:scale-95"
           >
-            <X weight="light" className="h-4 w-4" />
+            <X weight="light" className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
@@ -423,7 +437,10 @@ export function ExportShareModal({
             </h3>
 
             {exportError && (
-              <div className="mb-3 rounded-xl border border-accent/30 bg-accent/10 px-4 py-2.5 text-xs font-medium text-accent-fg">
+              <div
+                role="alert"
+                className="mb-3 rounded-xl border border-accent/30 bg-accent/10 px-4 py-2.5 text-xs font-medium text-accent-fg"
+              >
                 {exportError}
               </div>
             )}
@@ -551,7 +568,10 @@ export function ExportShareModal({
             </div>
 
             {shareError && (
-              <div className="mt-3 rounded-xl border border-accent/30 bg-accent/10 px-3.5 py-2 text-xs font-medium text-accent-fg">
+              <div
+                role="alert"
+                className="mt-3 rounded-xl border border-accent/30 bg-accent/10 px-3.5 py-2 text-xs font-medium text-accent-fg"
+              >
                 {shareError}
               </div>
             )}

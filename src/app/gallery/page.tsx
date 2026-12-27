@@ -15,7 +15,6 @@ import {
 } from '@phosphor-icons/react';
 import type { SavedStripRecord } from '@/types/booth';
 import { deleteStrip, listStrips } from '@/lib/galleryDb';
-import { downloadBlob, exportStripPng } from '@/lib/stripRenderer';
 import { playPhotoDrop } from '@/lib/sound';
 import {
   BezelCard,
@@ -45,6 +44,7 @@ export default function GalleryPage() {
   const [loading, setLoading] = useState(true);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [statusMessage, setStatusMessage] = useState<string>('');
 
   useEffect(() => {
     let active = true;
@@ -67,7 +67,11 @@ export default function GalleryPage() {
   const handleDownload = async (record: SavedStripRecord) => {
     if (downloadingId) return;
     setDownloadingId(record.id);
+    setStatusMessage(`Exporting ${record.editor.title || 'photo strip'} as PNG.`);
     try {
+      const { downloadBlob, exportStripPng } = await import(
+        '@/lib/stripRenderer'
+      );
       const blob = await exportStripPng(
         record.editor,
         record.shots,
@@ -81,6 +85,7 @@ export default function GalleryPage() {
           .slice(0, 32) || 'koma-strip';
       downloadBlob(blob, `${slug}.png`);
       playPhotoDrop();
+      setStatusMessage(`Downloaded ${record.editor.title || 'photo strip'}.`);
     } catch {
       // Fallback to saved thumbnail if full shot assets cannot be decoded
       if (record.thumbnailDataUrl) {
@@ -88,6 +93,7 @@ export default function GalleryPage() {
         a.href = record.thumbnailDataUrl;
         a.download = `koma-${record.id}.jpg`;
         a.click();
+        setStatusMessage(`Downloaded preview for ${record.editor.title || 'photo strip'}.`);
       }
     } finally {
       setDownloadingId(null);
@@ -95,13 +101,18 @@ export default function GalleryPage() {
   };
 
   const handleDelete = async (id: string) => {
+    const target = strips.find((item) => item.id === id);
     await deleteStrip(id);
     setStrips((prev) => prev.filter((item) => item.id !== id));
     setConfirmDeleteId(null);
+    setStatusMessage(`Deleted ${target?.editor.title || 'photo strip'} from Film Roll.`);
   };
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 pt-28 pb-24 sm:px-6">
+      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {statusMessage}
+      </div>
       {/* Editorial Archive Header */}
       <Reveal>
         <header className="flex flex-col justify-between gap-6 border-b border-line pb-10 md:flex-row md:items-end">
@@ -206,7 +217,7 @@ export default function GalleryPage() {
                   as="article"
                   variant="light"
                   radius="2xl"
-                  className="group h-full transition-transform duration-700 ease-spring hover:-translate-y-1"
+                  className="koma-cv-auto group h-full transition-transform duration-700 ease-spring hover:-translate-y-1"
                   innerClassName="flex h-full flex-col overflow-hidden"
                 >
                   {/* Clean Strip Thumbnail Stage (Zero Overlaid Pills) */}
@@ -245,7 +256,7 @@ export default function GalleryPage() {
                     </div>
 
                     {isConfirmingDelete ? (
-                      <div className="flex items-center justify-between gap-2 rounded-2xl border border-accent/35 bg-accent/10 px-3.5 py-2.5">
+                      <div className="flex items-center justify-between gap-2 rounded-2xl border border-accent/35 bg-accent/10 px-3.5 py-2">
                         <span className="text-xs font-medium text-accent-fg">
                           Delete strip?
                         </span>
@@ -253,14 +264,14 @@ export default function GalleryPage() {
                           <button
                             type="button"
                             onClick={() => setConfirmDeleteId(null)}
-                            className="rounded-full border border-line-strong bg-surface px-3 py-1 text-[11px] font-medium text-ink transition-[background-color,transform] duration-500 ease-spring hover:bg-subtle active:scale-[0.97]"
+                            className="min-h-[38px] rounded-full border border-line-strong bg-surface px-3.5 py-1.5 text-xs font-medium text-ink transition-[background-color,transform] duration-500 ease-spring hover:bg-subtle active:scale-[0.97]"
                           >
                             Cancel
                           </button>
                           <button
                             type="button"
                             onClick={() => handleDelete(record.id)}
-                            className="rounded-full bg-accent px-3 py-1 text-[11px] font-medium text-[#FAFAFA] transition-[background-color,transform] duration-500 ease-spring hover:bg-accent-hover active:scale-[0.97]"
+                            className="min-h-[38px] rounded-full bg-accent px-3.5 py-1.5 text-xs font-medium text-[#FAFAFA] transition-[background-color,transform] duration-500 ease-spring hover:bg-accent-hover active:scale-[0.97]"
                           >
                             Confirm
                           </button>
@@ -270,9 +281,9 @@ export default function GalleryPage() {
                       <div className="flex items-center gap-2">
                         <Link
                           href={`/solo?edit=${encodeURIComponent(record.id)}`}
-                          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-ink px-4 py-2 text-xs font-medium text-canvas transition-[background-color,transform] duration-500 ease-spring hover:bg-ink/90 active:scale-[0.98]"
+                          className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-full bg-ink px-4 py-2 text-xs font-medium text-canvas transition-[background-color,transform] duration-500 ease-spring hover:bg-ink/90 active:scale-[0.98]"
                         >
-                          <PencilSimple weight="light" className="h-3.5 w-3.5" />
+                          <PencilSimple weight="light" className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>Re-edit</span>
                         </Link>
 
@@ -281,17 +292,19 @@ export default function GalleryPage() {
                           disabled={isDownloading}
                           onClick={() => handleDownload(record)}
                           title="Download full-resolution PNG"
-                          className="inline-flex items-center justify-center gap-1.5 rounded-full border border-line-strong bg-subtle px-3.5 py-2 text-xs font-medium text-ink transition-[background-color,transform,opacity] duration-500 ease-spring hover:bg-surface active:scale-[0.98] disabled:opacity-45"
+                          className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-full border border-line-strong bg-subtle px-3.5 py-2 text-xs font-medium text-ink transition-[background-color,transform,opacity] duration-500 ease-spring hover:bg-surface active:scale-[0.98] disabled:opacity-45"
                         >
                           {isDownloading ? (
                             <CircleNotch
                               weight="light"
                               className="h-3.5 w-3.5 animate-spin"
+                              aria-hidden="true"
                             />
                           ) : (
                             <DownloadSimple
                               weight="light"
                               className="h-3.5 w-3.5"
+                              aria-hidden="true"
                             />
                           )}
                           <span>PNG</span>
@@ -301,9 +314,9 @@ export default function GalleryPage() {
                           type="button"
                           onClick={() => setConfirmDeleteId(record.id)}
                           aria-label={`Delete ${record.editor.title || 'strip'}`}
-                          className="inline-flex h-8.5 w-8.5 shrink-0 items-center justify-center rounded-full border border-line bg-surface text-muted transition-[background-color,color,border-color,transform] duration-500 ease-spring hover:border-accent/40 hover:bg-accent/10 hover:text-accent-fg active:scale-95"
+                          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line bg-surface text-muted transition-[background-color,color,border-color,transform] duration-500 ease-spring hover:border-accent/40 hover:bg-accent/10 hover:text-accent-fg active:scale-95"
                         >
-                          <Trash weight="light" className="h-3.5 w-3.5" />
+                          <Trash weight="light" className="h-4 w-4" aria-hidden="true" />
                         </button>
                       </div>
                     )}

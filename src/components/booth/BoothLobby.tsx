@@ -1,7 +1,13 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
-import QRCode from 'qrcode';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from 'react';
 import {
   ArrowSquareOut,
   ArrowUpRight,
@@ -28,6 +34,7 @@ import {
   Reveal,
 } from '@/components/ui/StudioPrimitives';
 import { useLiveCanvasPreview } from '@/hooks/useBoothVision';
+import { useFocusTrap } from '@/hooks/useFocusTrap';
 import {
   FACE_PROPS,
   POSE_GUIDES,
@@ -139,11 +146,43 @@ export function BoothLobby({
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
   const liveCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const qrPopoverRef = useRef<HTMLDivElement | null>(null);
+  const qrTriggerRef = useRef<HTMLButtonElement | null>(null);
 
   const [copied, setCopied] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'setup' | 'look' | 'tag'>('setup');
+  const [liveStatus, setLiveStatus] = useState<string>('');
+
+  const closeQr = useCallback(() => setQrOpen(false), []);
+  useFocusTrap(qrPopoverRef, qrOpen, {
+    onEscape: closeQr,
+    returnFocusRef: qrTriggerRef,
+  });
+
+  const LOBBY_TABS = ['setup', 'look', 'tag'] as const;
+  const handleLobbyTabKeyDown = (
+    e: KeyboardEvent<HTMLButtonElement>,
+    idx: number
+  ) => {
+    let nextIdx: number | null = null;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+      nextIdx = (idx + 1) % LOBBY_TABS.length;
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      nextIdx = (idx - 1 + LOBBY_TABS.length) % LOBBY_TABS.length;
+    } else if (e.key === 'Home') {
+      nextIdx = 0;
+    } else if (e.key === 'End') {
+      nextIdx = LOBBY_TABS.length - 1;
+    }
+    if (nextIdx !== null) {
+      e.preventDefault();
+      const nextTab = LOBBY_TABS[nextIdx];
+      setActiveTab(nextTab);
+      document.getElementById(`booth-tab-${nextTab}`)?.focus();
+    }
+  };
 
   const styleDef = useMemo(
     () => getBoothStyleById(settings.style),
@@ -232,15 +271,49 @@ export function BoothLobby({
         ? `/room/${roomCode}`
         : '';
 
+  // Announce partner & AR/AI status changes to screen readers
+  const prevPartnerConnectedRef = useRef<boolean | undefined>(undefined);
+  const prevPartnerReadyRef = useRef<boolean | undefined>(undefined);
+  useEffect(() => {
+    if (mode !== 'duo') return;
+    const isConnected = Boolean(partner?.connected);
+    const isReady = Boolean(partner?.ready);
+    if (
+      prevPartnerConnectedRef.current !== undefined &&
+      prevPartnerConnectedRef.current !== isConnected
+    ) {
+      setLiveStatus(
+        isConnected
+          ? `${partner?.name || 'Partner'} joined the Duo room.`
+          : 'Partner disconnected from the Duo room.'
+      );
+    } else if (
+      prevPartnerReadyRef.current !== undefined &&
+      prevPartnerReadyRef.current !== isReady &&
+      isConnected
+    ) {
+      setLiveStatus(
+        isReady
+          ? `${partner?.name || 'Partner'} is ready to shoot.`
+          : `${partner?.name || 'Partner'} canceled ready status.`
+      );
+    }
+    prevPartnerConnectedRef.current = isConnected;
+    prevPartnerReadyRef.current = isReady;
+  }, [mode, partner?.connected, partner?.ready, partner?.name]);
+
   // Generate QR code lazily when popover opens
   useEffect(() => {
     if (!qrOpen || !inviteUrl) return;
     let cancelled = false;
-    QRCode.toDataURL(inviteUrl, {
-      margin: 1,
-      width: 220,
-      color: { dark: '#111113', light: '#FAFAFA' },
-    })
+    import('qrcode')
+      .then((mod) =>
+        mod.default.toDataURL(inviteUrl, {
+          margin: 1,
+          width: 220,
+          color: { dark: '#111113', light: '#FAFAFA' },
+        })
+      )
       .then((url) => {
         if (!cancelled) setQrDataUrl(url);
       })
@@ -257,6 +330,7 @@ export function BoothLobby({
     try {
       await navigator.clipboard.writeText(inviteUrl);
       setCopied(true);
+      setLiveStatus('Duo room invite link copied to clipboard.');
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
       // Fallback copy if clipboard API blocked
@@ -428,6 +502,9 @@ export function BoothLobby({
 
   return (
     <div className="mx-auto min-h-[100dvh] max-w-6xl px-4 pt-24 pb-16 sm:px-6">
+      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {liveStatus}
+      </div>
       {/* STUDIO SUB-HEADER (SOLO) OR DUO ROOM COMMAND STRIP */}
       {mode === 'duo' && roomCode ? (
         <Reveal>
@@ -472,21 +549,30 @@ export function BoothLobby({
               {/* QR Invite Floating Popover */}
               <div className="relative">
                 <button
+                  ref={qrTriggerRef}
                   type="button"
                   onClick={() => setQrOpen((prev) => !prev)}
                   aria-expanded={qrOpen}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-medium whitespace-nowrap transition-[transform,background-color,color] duration-300 ease-spring active:scale-[0.98] ${
+                  aria-controls="duo-qr-popover"
+                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-medium whitespace-nowrap transition-[transform,background-color,color] duration-300 ease-spring active:scale-[0.98] ${
                     qrOpen
                       ? 'border-ink bg-ink text-canvas'
                       : 'border-line-strong bg-surface text-ink hover:bg-subtle'
                   }`}
                 >
-                  <QrCode size={15} weight="light" />
+                  <QrCode size={15} weight="light" aria-hidden="true" />
                   <span>QR Invite</span>
                 </button>
 
                 {qrOpen && (
-                  <div className="koma-shadow-ambient absolute left-0 z-30 mt-3 w-64 rounded-2xl border border-line-strong bg-surface p-4">
+                  <div
+                    ref={qrPopoverRef}
+                    id="duo-qr-popover"
+                    role="dialog"
+                    aria-label="Scan QR code to join Duo room"
+                    tabIndex={-1}
+                    className="koma-shadow-ambient absolute left-0 z-30 mt-3 w-64 rounded-2xl border border-line-strong bg-surface p-4"
+                  >
                     <div className="flex items-center justify-between">
                       <span className="font-display text-sm font-semibold text-ink">
                         Scan to Join Duo
@@ -495,9 +581,9 @@ export function BoothLobby({
                         type="button"
                         onClick={() => setQrOpen(false)}
                         aria-label="Close QR invite"
-                        className="flex h-7 w-7 items-center justify-center rounded-full text-muted transition-colors duration-300 ease-spring hover:bg-subtle hover:text-ink"
+                        className="relative flex h-9 w-9 items-center justify-center rounded-full text-muted transition-colors duration-300 ease-spring hover:bg-subtle hover:text-ink after:absolute after:-inset-1 sm:after:inset-0"
                       >
-                        <X size={14} weight="light" />
+                        <X size={14} weight="light" aria-hidden="true" />
                       </button>
                     </div>
                     <div className="mt-3 flex aspect-square items-center justify-center rounded-xl border border-line bg-[#FAFAFA] p-2.5">
@@ -868,8 +954,10 @@ export function BoothLobby({
                 id="booth-tab-setup"
                 aria-selected={activeTab === 'setup'}
                 aria-controls="booth-panel-setup"
+                tabIndex={activeTab === 'setup' ? 0 : -1}
                 onClick={() => setActiveTab('setup')}
-                className={`rounded-full px-2.5 py-2 text-xs font-medium whitespace-nowrap transition-[background-color,color] duration-300 ease-spring ${
+                onKeyDown={(e) => handleLobbyTabKeyDown(e, 0)}
+                className={`min-h-[38px] rounded-full px-2.5 py-2 text-xs font-medium whitespace-nowrap transition-[background-color,color] duration-300 ease-spring ${
                   activeTab === 'setup'
                     ? 'bg-ink text-canvas'
                     : 'text-muted hover:text-ink'
@@ -884,8 +972,10 @@ export function BoothLobby({
                 id="booth-tab-look"
                 aria-selected={activeTab === 'look'}
                 aria-controls="booth-panel-look"
+                tabIndex={activeTab === 'look' ? 0 : -1}
                 onClick={() => setActiveTab('look')}
-                className={`inline-flex items-center justify-center gap-1.5 rounded-full px-2.5 py-2 text-xs font-medium whitespace-nowrap transition-[background-color,color] duration-300 ease-spring ${
+                onKeyDown={(e) => handleLobbyTabKeyDown(e, 1)}
+                className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-full px-2.5 py-2 text-xs font-medium whitespace-nowrap transition-[background-color,color] duration-300 ease-spring ${
                   activeTab === 'look'
                     ? 'bg-ink text-canvas'
                     : 'text-muted hover:text-ink'
@@ -911,8 +1001,10 @@ export function BoothLobby({
                 id="booth-tab-tag"
                 aria-selected={activeTab === 'tag'}
                 aria-controls="booth-panel-tag"
+                tabIndex={activeTab === 'tag' ? 0 : -1}
                 onClick={() => setActiveTab('tag')}
-                className={`rounded-full px-2.5 py-2 text-xs font-medium whitespace-nowrap transition-[background-color,color] duration-300 ease-spring ${
+                onKeyDown={(e) => handleLobbyTabKeyDown(e, 2)}
+                className={`min-h-[38px] rounded-full px-2.5 py-2 text-xs font-medium whitespace-nowrap transition-[background-color,color] duration-300 ease-spring ${
                   activeTab === 'tag'
                     ? 'bg-ink text-canvas'
                     : 'text-muted hover:text-ink'

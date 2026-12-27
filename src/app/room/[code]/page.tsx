@@ -18,10 +18,36 @@ import {
   Users,
   WarningCircle,
 } from '@phosphor-icons/react';
+import dynamic from 'next/dynamic';
 import { BoothLobby } from '@/components/booth/BoothLobby';
-import { CaptureStage } from '@/components/booth/CaptureStage';
-import { ShotSelector } from '@/components/booth/ShotSelector';
-import { StripEditor } from '@/components/editor/StripEditor';
+
+function DuoStageLoading({ label }: { label: string }) {
+  return (
+    <div
+      className="flex min-h-[100dvh] flex-col items-center justify-center gap-3 bg-darkroom px-6 text-center text-[#F5F5F7]"
+      role="status"
+      aria-live="polite"
+    >
+      <CircleNotch size={28} weight="light" className="animate-spin text-accent-fg" aria-hidden="true" />
+      <p className="font-mono text-xs tracking-[0.18em] text-[#F5F5F7]/75 uppercase">
+        {label}
+      </p>
+    </div>
+  );
+}
+
+const CaptureStage = dynamic(
+  () => import('@/components/booth/CaptureStage').then((m) => m.CaptureStage),
+  { loading: () => <DuoStageLoading label="Preparing synced capture…" /> }
+);
+const ShotSelector = dynamic(
+  () => import('@/components/booth/ShotSelector').then((m) => m.ShotSelector),
+  { loading: () => <DuoStageLoading label="Opening shared contact sheet…" /> }
+);
+const StripEditor = dynamic(
+  () => import('@/components/editor/StripEditor').then((m) => m.StripEditor),
+  { loading: () => <DuoStageLoading label="Loading collaborative studio…" /> }
+);
 import {
   BezelCard,
   Eyebrow,

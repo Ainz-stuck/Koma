@@ -277,6 +277,8 @@ function UploadStage({
               onClick={() => fileInputRef.current?.click()}
               role="button"
               tabIndex={0}
+              aria-label="Upload 1 to 6 photos from your device"
+              aria-describedby="upload-dropzone-hint"
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
@@ -308,6 +310,9 @@ function UploadStage({
                 onChange={handleFileChange}
                 className="hidden"
               />
+              <span id="upload-dropzone-hint" className="sr-only">
+                Press Enter or Space to choose up to 6 image files, or drag and drop images here.
+              </span>
               <div className="flex h-13 w-13 items-center justify-center rounded-full border border-white/12 bg-white/[0.07] text-[#F25C4B]">
                 {processing ? (
                   <CircleNotch
@@ -472,6 +477,7 @@ function CameraCaptureStage({
   const clockOffsetRef = useRef(clockOffsetMs);
   clockOffsetRef.current = clockOffsetMs;
 
+  const [reducedMotion, setReducedMotion] = useState(false);
   const [curtainVisible, setCurtainVisible] = useState(true);
   const [countdownDigit, setCountdownDigit] = useState<number | null>(null);
   const [countdownKey, setCountdownKey] = useState(0);
@@ -482,6 +488,19 @@ function CameraCaptureStage({
     {}
   );
   const [developing, setDeveloping] = useState(false);
+
+  // Detect prefers-reduced-motion to disable strobe flash & curtain motion
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const sync = () => {
+      setReducedMotion(mq.matches);
+      if (mq.matches) setCurtainVisible(false);
+    };
+    sync();
+    mq.addEventListener?.('change', sync);
+    return () => mq.removeEventListener?.('change', sync);
+  }, []);
 
   // Duo chat drawer state
   const [chatOpen, setChatOpen] = useState(false);
@@ -881,10 +900,40 @@ function CameraCaptureStage({
     </div>
   );
 
+  const latestIncomingMsg = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].senderId !== me?.id) return messages[i];
+    }
+    return null;
+  }, [messages, me?.id]);
+
+  const assertiveAnnouncement = developing
+    ? 'Developing your film strip.'
+    : flashing
+      ? `Captured shot ${Math.min(activeShotIndex + 1, totalShots)} of ${totalShots}.`
+      : countdownDigit !== null
+        ? `${countdownDigit}`
+        : '';
+
   return (
     <div className="relative flex min-h-[100dvh] flex-col justify-between overflow-hidden bg-darkroom pt-24 pb-10 text-[#F5F5F7]">
-      {/* VELVET CURTAIN REVEAL */}
-      {curtainVisible && (
+      {/* Screen-reader live regions for countdown, shutter, pose prompts & Duo chat */}
+      <div className="sr-only" role="status" aria-live="assertive" aria-atomic="true">
+        {assertiveAnnouncement}
+      </div>
+      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {currentPrompt && !developing ? `Pose prompt: ${currentPrompt}` : ''}
+      </div>
+      {mode === 'duo' && (
+        <div className="sr-only" aria-live="polite" aria-atomic="true">
+          {latestIncomingMsg
+            ? `Message from ${latestIncomingMsg.senderName}: ${latestIncomingMsg.text}`
+            : ''}
+        </div>
+      )}
+
+      {/* VELVET CURTAIN REVEAL (skipped when prefers-reduced-motion is active) */}
+      {curtainVisible && !reducedMotion && (
         <div
           aria-hidden="true"
           className="pointer-events-none fixed inset-0 z-50 flex overflow-hidden"
@@ -906,14 +955,21 @@ function CameraCaptureStage({
         </div>
       )}
 
-      {/* SHUTTER FLASH OVERLAY */}
-      {flashing && (
-        <div
-          key={flashKey}
-          aria-hidden="true"
-          className="animate-shutter-flash pointer-events-none fixed inset-0 z-40 bg-[#FFFDF8]"
-        />
-      )}
+      {/* SHUTTER FEEDBACK: full flash normally, non-strobing indicator for reduced motion */}
+      {flashing &&
+        (reducedMotion ? (
+          <div
+            key={flashKey}
+            aria-hidden="true"
+            className="pointer-events-none fixed inset-0 z-40 border-4 border-accent"
+          />
+        ) : (
+          <div
+            key={flashKey}
+            aria-hidden="true"
+            className="animate-shutter-flash pointer-events-none fixed inset-0 z-40 bg-[#FFFDF8]"
+          />
+        ))}
 
       {/* TOP HUD */}
       <div className="relative z-20 mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-3 px-4 sm:px-6">
@@ -1153,7 +1209,7 @@ function CameraCaptureStage({
                     key={emoji}
                     type="button"
                     onClick={() => onSendReaction?.(emoji)}
-                    className="flex h-7 w-7 items-center justify-center rounded-full text-base transition-transform duration-300 ease-spring hover:scale-125 active:scale-95"
+                    className="relative flex h-9 w-9 items-center justify-center rounded-full text-base transition-transform duration-300 ease-spring hover:scale-125 active:scale-95 after:absolute after:-inset-1 sm:h-8 sm:w-8 sm:after:inset-0"
                     aria-label={`Send ${emoji} reaction`}
                   >
                     {emoji}
@@ -1164,7 +1220,8 @@ function CameraCaptureStage({
               <button
                 type="button"
                 onClick={() => setChatOpen((prev) => !prev)}
-                className={`relative inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium whitespace-nowrap transition-[transform,background-color,color] duration-300 ease-spring active:scale-[0.98] ${
+                aria-expanded={chatOpen}
+                className={`relative inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium whitespace-nowrap transition-[transform,background-color,color] duration-300 ease-spring active:scale-[0.98] ${
                   chatOpen
                     ? 'border-accent bg-accent text-[#FAFAFA]'
                     : 'border-white/15 bg-white/[0.08] text-[#F5F5F7] hover:bg-white/[0.15]'

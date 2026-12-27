@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type KeyboardEvent } from 'react';
+import Image from 'next/image';
 import { Newspaper, Sparkle, Users } from '@phosphor-icons/react';
 
 interface FeatureTab {
@@ -18,7 +19,7 @@ const FEATURES: FeatureTab[] = [
     title: 'Live Duo & Pose Guides',
     description:
       'Clock-synced shutters, live WebRTC preview, and viewfinder Half-Heart and Pinky Promise guides.',
-    image: '/images/feature-duo-pose.jpg',
+    image: '/images/feature-duo-pose.webp',
     alt: 'Split-screen Live Duo booth with synced countdown and pose alignment guides',
     icon: 'duo',
   },
@@ -27,7 +28,7 @@ const FEATURES: FeatureTab[] = [
     title: 'AR Props & AI Scenes',
     description:
       'Seven in-browser AR face props paired with six panoramic split-screen backdrops.',
-    image: '/images/feature-ar-props.jpg',
+    image: '/images/feature-ar-props.webp',
     alt: 'In-browser AR face props layered over a panoramic split-screen backdrop',
     icon: 'ar',
   },
@@ -36,7 +37,7 @@ const FEATURES: FeatureTab[] = [
     title: 'Press Editions & Stickers',
     description:
       'Broadsheet newspaper front pages, magazine covers, 11 frame packs, and live-synced custom photo stickers.',
-    image: '/images/feature-press-edition.jpg',
+    image: '/images/feature-press-edition.webp',
     alt: 'Editorial newspaper front page and magazine cover photo layouts with custom stickers',
     icon: 'press',
   },
@@ -52,11 +53,11 @@ function FeatureIcon({
   const cls = active ? 'text-accent-fg' : 'text-muted';
   switch (icon) {
     case 'duo':
-      return <Users size={18} weight="regular" className={cls} />;
+      return <Users size={18} weight="regular" className={cls} aria-hidden="true" />;
     case 'ar':
-      return <Sparkle size={18} weight="regular" className={cls} />;
+      return <Sparkle size={18} weight="regular" className={cls} aria-hidden="true" />;
     case 'press':
-      return <Newspaper size={18} weight="regular" className={cls} />;
+      return <Newspaper size={18} weight="regular" className={cls} aria-hidden="true" />;
   }
 }
 
@@ -64,17 +65,24 @@ export function FeatureSpotlight() {
   const [activeIndex, setActiveIndex] = useState(0);
   const activeFeature = FEATURES[activeIndex];
 
+  const selectAndFocus = (nextIdx: number) => {
+    setActiveIndex(nextIdx);
+    document.getElementById(`feature-tab-${FEATURES[nextIdx].id}`)?.focus();
+  };
+
   const handleKeyDown = (e: KeyboardEvent<HTMLButtonElement>, idx: number) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
       e.preventDefault();
-      const next = (idx + 1) % FEATURES.length;
-      setActiveIndex(next);
-      document.getElementById(`feature-tab-${FEATURES[next].id}`)?.focus();
+      selectAndFocus((idx + 1) % FEATURES.length);
     } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
       e.preventDefault();
-      const prev = (idx - 1 + FEATURES.length) % FEATURES.length;
-      setActiveIndex(prev);
-      document.getElementById(`feature-tab-${FEATURES[prev].id}`)?.focus();
+      selectAndFocus((idx - 1 + FEATURES.length) % FEATURES.length);
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      selectAndFocus(0);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      selectAndFocus(FEATURES.length - 1);
     }
   };
 
@@ -143,16 +151,14 @@ export function FeatureSpotlight() {
           {FEATURES.map((feature, idx) => {
             const isActive = idx === activeIndex;
             return (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
+              <Image
                 key={feature.id}
                 src={feature.image}
                 alt={isActive ? feature.alt : ''}
                 aria-hidden={!isActive}
                 width={1200}
                 height={900}
-                loading={idx === 0 ? 'eager' : 'lazy'}
-                decoding="async"
+                sizes="(min-width: 768px) 58vw, 100vw"
                 className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-500 ease-spring ${
                   isActive
                     ? 'opacity-100'

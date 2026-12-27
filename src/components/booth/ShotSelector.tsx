@@ -67,6 +67,9 @@ export function ShotSelector({
 
             <div className="flex flex-wrap items-center gap-2.5">
               <div
+                role="status"
+                aria-live="polite"
+                aria-atomic="true"
                 className={`rounded-full border px-3.5 py-1.5 font-mono text-xs font-medium transition-[background-color,color,border-color] duration-300 ease-spring ${
                   canConfirm
                     ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-300'

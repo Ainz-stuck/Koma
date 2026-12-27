@@ -1,4 +1,3 @@
-import { GIFEncoder, applyPalette, quantize } from 'gifenc';
 import { computeCoverCrop } from '@/lib/camera';
 import {
   drawFrameBackground,
@@ -1367,6 +1366,7 @@ export async function exportLiveStripGif(
   const scale = targetWidth / spec.width;
   const canvas = document.createElement('canvas');
 
+  const { GIFEncoder, applyPalette, quantize } = await import('gifenc');
   const gif = GIFEncoder();
   const frameCount = 8;
 

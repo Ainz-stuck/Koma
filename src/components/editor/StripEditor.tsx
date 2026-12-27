@@ -6,8 +6,10 @@ import {
   useMemo,
   useRef,
   useState,
+  type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
+import dynamic from 'next/dynamic';
 import { nanoid } from 'nanoid';
 import {
   ArrowCounterClockwise,
@@ -49,8 +51,12 @@ import {
   IslandButton,
   Reveal,
 } from '@/components/ui/StudioPrimitives';
-import { ExportShareModal } from './ExportShareModal';
 import { StripEditorDock, type DockTab } from './StripEditorDock';
+
+const ExportShareModal = dynamic(
+  () => import('./ExportShareModal').then((m) => m.ExportShareModal),
+  { ssr: false }
+);
 
 export interface StripEditorProps {
   editor: EditorState;
@@ -153,6 +159,7 @@ export function StripEditor({
   const [exportOpen, setExportOpen] = useState(false);
   const [savingRoll, setSavingRoll] = useState(false);
   const [savedToast, setSavedToast] = useState(false);
+  const [statusMessage, setStatusMessage] = useState('');
   const [savedRecordId, setSavedRecordId] = useState<string | null>(
     initialRecordId ?? null
   );
@@ -647,23 +654,29 @@ export function StripEditor({
             <div className="flex items-center gap-0.5 rounded-full border border-line bg-surface p-1">
               <button
                 type="button"
-                onClick={handleUndo}
+                onClick={() => {
+                  handleUndo();
+                  setStatusMessage('Undid last change.');
+                }}
                 disabled={undoStack.length === 0}
                 title="Undo (Ctrl+Z)"
                 aria-label="Undo"
-                className="inline-flex h-7 w-7 items-center justify-center rounded-full text-ink transition-[background-color,transform,opacity] duration-500 ease-spring hover:bg-subtle active:scale-95 disabled:opacity-30"
+                className="relative inline-flex h-9 w-9 items-center justify-center rounded-full text-ink transition-[background-color,transform,opacity] duration-500 ease-spring hover:bg-subtle active:scale-95 disabled:opacity-30 after:absolute after:-inset-1 sm:h-8 sm:w-8 sm:after:inset-0"
               >
-                <ArrowUUpLeft weight="light" className="h-3.5 w-3.5" />
+                <ArrowUUpLeft weight="light" className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
               <button
                 type="button"
-                onClick={handleRedo}
+                onClick={() => {
+                  handleRedo();
+                  setStatusMessage('Redid change.');
+                }}
                 disabled={redoStack.length === 0}
                 title="Redo (Ctrl+Y)"
                 aria-label="Redo"
-                className="inline-flex h-7 w-7 items-center justify-center rounded-full text-ink transition-[background-color,transform,opacity] duration-500 ease-spring hover:bg-subtle active:scale-95 disabled:opacity-30"
+                className="relative inline-flex h-9 w-9 items-center justify-center rounded-full text-ink transition-[background-color,transform,opacity] duration-500 ease-spring hover:bg-subtle active:scale-95 disabled:opacity-30 after:absolute after:-inset-1 sm:h-8 sm:w-8 sm:after:inset-0"
               >
-                <ArrowUUpRight weight="light" className="h-3.5 w-3.5" />
+                <ArrowUUpRight weight="light" className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             </div>
           </div>
@@ -725,8 +738,15 @@ export function StripEditor({
               {hasLiveClips && (
                 <button
                   type="button"
-                  onClick={() => setIsPlayingLive((p) => !p)}
-                  className={`inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-xs font-medium transition-[transform,background-color,color,border-color,box-shadow] duration-500 ease-spring active:scale-[0.98] ${
+                  aria-pressed={isPlayingLive}
+                  aria-label={isPlayingLive ? 'Pause live strip motion' : 'Play live strip motion'}
+                  onClick={() => {
+                    setIsPlayingLive((p) => {
+                      setStatusMessage(!p ? 'Live strip motion playing.' : 'Live strip motion paused.');
+                      return !p;
+                    });
+                  }}
+                  className={`inline-flex min-h-[38px] items-center gap-2 rounded-full border px-4 py-1.5 text-xs font-medium transition-[transform,background-color,color,border-color,box-shadow] duration-500 ease-spring active:scale-[0.98] ${
                     isPlayingLive
                       ? 'border-accent bg-accent text-[#FAFAFA] shadow-[0_12px_28px_-12px_rgba(204,50,34,0.55)]'
                       : 'border-line-strong bg-surface text-ink hover:border-accent/50'
@@ -734,12 +754,12 @@ export function StripEditor({
                 >
                   {isPlayingLive ? (
                     <>
-                      <Pause weight="light" className="h-3.5 w-3.5" />
+                      <Pause weight="light" className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Live Playing</span>
                     </>
                   ) : (
                     <>
-                      <Play weight="light" className="h-3.5 w-3.5" />
+                      <Play weight="light" className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Live Strip</span>
                     </>
                   )}
@@ -851,9 +871,88 @@ export function StripEditor({
                   const heightPct = (drawH / spec.height) * 100;
                   const isSelected = selectedStickerId === sticker.id;
 
+                  const stickerName = isCustom
+                    ? 'Custom photo'
+                    : (def?.name ?? 'Sticker');
+
+                  const handleStickerKeyDown = (
+                    e: ReactKeyboardEvent<HTMLDivElement>
+                  ) => {
+                    if (e.target !== e.currentTarget) return;
+                    const step = e.shiftKey ? 0.005 : 0.02;
+
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setSelectedStickerId(sticker.id);
+                      setStatusMessage(`Selected ${stickerName} sticker.`);
+                      return;
+                    }
+                    if (e.key === 'Escape') {
+                      e.preventDefault();
+                      setSelectedStickerId(null);
+                      return;
+                    }
+                    if (e.key === 'Delete' || e.key === 'Backspace') {
+                      e.preventDefault();
+                      commitPatch({ type: 'sticker-remove', id: sticker.id });
+                      setSelectedStickerId(null);
+                      setStatusMessage(`Removed ${stickerName} sticker.`);
+                      return;
+                    }
+
+                    let changes: Partial<Omit<StickerInstance, 'id'>> | null = null;
+                    let note = '';
+                    if (e.key === 'ArrowLeft') {
+                      changes = { x: clamp(sticker.x - step, 0.04, 0.96) };
+                      note = 'Moved sticker left.';
+                    } else if (e.key === 'ArrowRight') {
+                      changes = { x: clamp(sticker.x + step, 0.04, 0.96) };
+                      note = 'Moved sticker right.';
+                    } else if (e.key === 'ArrowUp') {
+                      changes = { y: clamp(sticker.y - step, 0.04, 0.96) };
+                      note = 'Moved sticker up.';
+                    } else if (e.key === 'ArrowDown') {
+                      changes = { y: clamp(sticker.y + step, 0.04, 0.96) };
+                      note = 'Moved sticker down.';
+                    } else if (e.key === '+' || e.key === '=') {
+                      const nextScale = clamp(Number((sticker.scale + 0.1).toFixed(2)), 0.35, 2.4);
+                      changes = { scale: nextScale };
+                      note = `Sticker size ${Math.round(nextScale * 100)} percent.`;
+                    } else if (e.key === '-' || e.key === '_') {
+                      const nextScale = clamp(Number((sticker.scale - 0.1).toFixed(2)), 0.35, 2.4);
+                      changes = { scale: nextScale };
+                      note = `Sticker size ${Math.round(nextScale * 100)} percent.`;
+                    } else if (e.key === '[') {
+                      const nextRot = ((sticker.rotation - 10 + 180) % 360 + 360) % 360 - 180;
+                      changes = { rotation: Math.round(nextRot) };
+                      note = `Rotated sticker to ${Math.round(nextRot)} degrees.`;
+                    } else if (e.key === ']') {
+                      const nextRot = ((sticker.rotation + 10 + 180) % 360 + 360) % 360 - 180;
+                      changes = { rotation: Math.round(nextRot) };
+                      note = `Rotated sticker to ${Math.round(nextRot)} degrees.`;
+                    }
+
+                    if (changes) {
+                      e.preventDefault();
+                      setSelectedStickerId(sticker.id);
+                      commitPatch({
+                        type: 'sticker-update',
+                        id: sticker.id,
+                        changes,
+                      });
+                      setStatusMessage(note);
+                    }
+                  };
+
                   return (
                     <div
                       key={sticker.id}
+                      role="button"
+                      tabIndex={activeTab === 'doodle' ? -1 : 0}
+                      aria-pressed={isSelected}
+                      aria-label={`${stickerName} sticker. Use arrow keys to move, plus or minus to resize, bracket keys to rotate, Delete to remove.`}
+                      onFocus={() => setSelectedStickerId(sticker.id)}
+                      onKeyDown={handleStickerKeyDown}
                       onPointerDown={(e) => handleStickerPointerDown(e, sticker)}
                       style={{
                         left: `${sticker.x * 100}%`,
@@ -862,7 +961,7 @@ export function StripEditor({
                         height: `${heightPct}%`,
                         transform: `translate(-50%, -50%) rotate(${sticker.rotation}deg)`,
                       }}
-                      className={`absolute touch-none transition-[box-shadow,background-color] duration-300 ease-spring ${
+                      className={`absolute touch-none transition-[box-shadow,background-color] duration-300 ease-spring focus-visible:outline-2 focus-visible:outline-accent ${
                         isSelected
                           ? 'z-20 cursor-grab rounded-xl border-2 border-dashed border-accent bg-accent/5 active:cursor-grabbing'
                           : 'z-10 cursor-pointer rounded-xl border border-transparent hover:border-line-strong hover:bg-surface/10'
@@ -870,10 +969,10 @@ export function StripEditor({
                     >
                       {isSelected && (
                         <>
-                          {/* Delete handle */}
+                          {/* Delete handle (expanded mobile touch area) */}
                           <button
                             type="button"
-                            aria-label="Remove sticker"
+                            aria-label={`Remove ${stickerName} sticker`}
                             onPointerDown={(e) => e.stopPropagation()}
                             onClick={(e) => {
                               e.stopPropagation();
@@ -882,25 +981,27 @@ export function StripEditor({
                                 id: sticker.id,
                               });
                               setSelectedStickerId(null);
+                              setStatusMessage(`Removed ${stickerName} sticker.`);
                             }}
-                            className="absolute -top-3 -right-3 flex h-6 w-6 items-center justify-center rounded-full bg-accent text-[#FAFAFA] ring-2 ring-surface shadow-md transition-transform duration-500 ease-spring hover:scale-110"
+                            className="absolute -top-3.5 -right-3.5 flex h-7 w-7 items-center justify-center rounded-full bg-accent text-[#FAFAFA] ring-2 ring-surface shadow-md transition-transform duration-500 ease-spring hover:scale-110 after:absolute after:-inset-2 sm:after:inset-0"
                           >
-                            <X weight="light" className="h-3.5 w-3.5" />
+                            <X weight="light" className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
 
-                          {/* Corner resize & rotate handle */}
+                          {/* Corner resize & rotate handle (expanded mobile touch area) */}
                           <button
                             type="button"
-                            aria-label="Resize and rotate sticker"
+                            aria-label={`Resize and rotate ${stickerName} sticker`}
                             title="Drag to resize & rotate"
                             onPointerDown={(e) =>
                               handleTransformPointerDown(e, sticker)
                             }
-                            className="absolute -right-3 -bottom-3 flex h-6 w-6 cursor-nwse-resize items-center justify-center rounded-full border border-line-strong bg-surface text-ink shadow-md transition-transform duration-500 ease-spring hover:scale-110"
+                            className="absolute -right-3.5 -bottom-3.5 flex h-7 w-7 cursor-nwse-resize items-center justify-center rounded-full border border-line-strong bg-surface text-ink shadow-md transition-transform duration-500 ease-spring hover:scale-110 after:absolute after:-inset-2 sm:after:inset-0"
                           >
                             <ArrowCounterClockwise
                               weight="light"
                               className="h-3 w-3"
+                              aria-hidden="true"
                             />
                           </button>
                         </>
@@ -961,18 +1062,24 @@ export function StripEditor({
         />
       </div>
 
-      {/* Export & Share Modal */}
-      <ExportShareModal
-        open={exportOpen}
-        onClose={() => setExportOpen(false)}
-        editor={editor}
-        shots={shots}
-        selectedIndices={selectedIndices}
-        mode={mode}
-        boothStyle={boothStyle}
-        recordId={savedRecordId}
-        onSavedRecordId={setSavedRecordId}
-      />
+      {/* Export & Share Modal (loaded lazily on first open) */}
+      {exportOpen && (
+        <ExportShareModal
+          open={exportOpen}
+          onClose={() => setExportOpen(false)}
+          editor={editor}
+          shots={shots}
+          selectedIndices={selectedIndices}
+          mode={mode}
+          boothStyle={boothStyle}
+          recordId={savedRecordId}
+          onSavedRecordId={setSavedRecordId}
+        />
+      )}
+
+      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {savedToast ? 'Saved strip to Film Roll.' : statusMessage}
+      </div>
     </div>
   );
 }

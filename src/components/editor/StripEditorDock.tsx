@@ -6,6 +6,7 @@ import {
   useState,
   type ChangeEvent,
   type CSSProperties,
+  type KeyboardEvent,
 } from 'react';
 import { nanoid } from 'nanoid';
 import {
@@ -318,6 +319,28 @@ export function StripEditorDock({
     onPatch({ type: 'sticker-update', id: stickerId, changes });
   };
 
+  const handleDockTabKeyDown = (
+    e: KeyboardEvent<HTMLButtonElement>,
+    idx: number
+  ) => {
+    let nextIdx: number | null = null;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+      nextIdx = (idx + 1) % DOCK_TABS.length;
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      nextIdx = (idx - 1 + DOCK_TABS.length) % DOCK_TABS.length;
+    } else if (e.key === 'Home') {
+      nextIdx = 0;
+    } else if (e.key === 'End') {
+      nextIdx = DOCK_TABS.length - 1;
+    }
+    if (nextIdx !== null) {
+      e.preventDefault();
+      const nextTab = DOCK_TABS[nextIdx].id;
+      onSelectTab(nextTab);
+      document.getElementById(`dock-tab-${nextTab}`)?.focus();
+    }
+  };
+
   return (
     <Reveal delayMs={120} className="lg:sticky lg:top-24">
       <BezelCard
@@ -332,23 +355,27 @@ export function StripEditorDock({
           aria-label="Strip editor tools"
           className="grid grid-cols-5 gap-1 border-b border-line bg-subtle p-2"
         >
-          {DOCK_TABS.map((tab) => {
+          {DOCK_TABS.map((tab, idx) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
             return (
               <button
                 key={tab.id}
+                id={`dock-tab-${tab.id}`}
                 type="button"
                 role="tab"
                 aria-selected={isActive}
+                aria-controls="dock-tabpanel"
+                tabIndex={isActive ? 0 : -1}
                 onClick={() => onSelectTab(tab.id)}
-                className={`flex flex-col items-center justify-center gap-1 rounded-xl py-2.5 text-[11px] font-medium transition-[background-color,color,box-shadow,transform] duration-500 ease-spring active:scale-[0.97] ${
+                onKeyDown={(e) => handleDockTabKeyDown(e, idx)}
+                className={`flex min-h-[44px] flex-col items-center justify-center gap-1 rounded-xl py-2 text-[11px] font-medium transition-[background-color,color,box-shadow,transform] duration-500 ease-spring active:scale-[0.97] ${
                   isActive
                     ? 'bg-ink text-canvas shadow-sm'
                     : 'text-muted hover:bg-surface hover:text-ink'
                 }`}
               >
-                <Icon weight="light" className="h-4 w-4" />
+                <Icon weight="light" className="h-4 w-4" aria-hidden="true" />
                 <span>{tab.label}</span>
               </button>
             );
@@ -356,7 +383,12 @@ export function StripEditorDock({
         </div>
 
         {/* Dock Tab Body */}
-        <div className="flex-1 space-y-6 overflow-y-auto p-5">
+        <div
+          id="dock-tabpanel"
+          role="tabpanel"
+          aria-labelledby={`dock-tab-${activeTab}`}
+          className="flex-1 space-y-6 overflow-y-auto p-5"
+        >
           {/* FRAMES TAB */}
           {activeTab === 'frames' && (
             <>
@@ -832,12 +864,14 @@ export function StripEditorDock({
                     type="button"
                     title={`Add ${sticker.name}`}
                     onClick={() => handleAddSticker(sticker.id)}
-                    className="flex aspect-square items-center justify-center rounded-2xl border border-line bg-subtle p-2 transition-[transform,background-color,border-color] duration-500 ease-spring hover:-translate-y-0.5 hover:border-accent/50 hover:bg-surface active:scale-95"
+                    className="koma-cv-auto flex aspect-square items-center justify-center rounded-2xl border border-line bg-subtle p-2 transition-[transform,background-color,border-color] duration-500 ease-spring hover:-translate-y-0.5 hover:border-accent/50 hover:bg-surface active:scale-95"
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={getStickerDataUrl(sticker)}
                       alt={sticker.name}
+                      loading="lazy"
+                      decoding="async"
                       className="max-h-full max-w-full object-contain"
                     />
                   </button>

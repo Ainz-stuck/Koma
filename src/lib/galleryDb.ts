@@ -1,10 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { nanoid } from 'nanoid';
-import {
-  getLayoutSpec,
-  hasAnyLiveFrames,
-  renderStripToCanvas,
-} from '@/lib/stripRenderer';
 import type {
   BoothStyleId,
   CapturedShot,
@@ -56,6 +51,10 @@ export async function saveStripSnapshot(input: {
   selectedIndices: number[];
   editor: EditorState;
 }): Promise<string> {
+  // Dynamic import keeps canvas renderer, presets, and gifenc out of Home & Gallery read paths.
+  const { getLayoutSpec, hasAnyLiveFrames, renderStripToCanvas } = await import(
+    '@/lib/stripRenderer'
+  );
   const spec = getLayoutSpec(input.editor.layout);
   const thumbScale = Math.min(0.4, 420 / Math.max(spec.width, spec.height));
   const canvas = document.createElement('canvas');
