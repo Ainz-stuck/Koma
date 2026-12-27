@@ -409,7 +409,7 @@ export function ExportShareModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-darkroom/75 p-3 backdrop-blur-xl sm:p-6"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-darkroom/75 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-xl sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-labelledby="export-modal-title"
@@ -458,7 +458,7 @@ export function ExportShareModal({
         </div>
 
         {/* Scrollable Content */}
-        <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-6 sm:py-6">
+        <div className="flex-1 space-y-6 overflow-y-auto px-4 py-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-6">
           {/* Export Formats */}
           <section>
             <h3 className="mb-3 font-mono text-[10px] font-medium tracking-[0.22em] text-muted uppercase">
@@ -638,7 +638,7 @@ export function ExportShareModal({
                         </span>
                       )}
                     </div>
-                    <div className="mt-3 flex items-center gap-2">
+                    <div className="mt-3 flex flex-col gap-2 min-[380px]:flex-row min-[380px]:items-center">
                       <input
                         type="text"
                         readOnly
@@ -650,7 +650,7 @@ export function ExportShareModal({
                       <button
                         type="button"
                         onClick={handleCopyLink}
-                        className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-ink px-3.5 py-2 text-xs font-medium text-canvas transition-[background-color,transform] duration-500 ease-spring hover:bg-ink/90 active:scale-[0.97]"
+                        className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full bg-ink px-3.5 py-2 text-xs font-medium text-canvas transition-[background-color,transform] duration-500 ease-spring hover:bg-ink/90 active:scale-[0.97]"
                       >
                         {copiedLink ? (
                           <>

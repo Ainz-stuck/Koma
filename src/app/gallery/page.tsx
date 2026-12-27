@@ -119,7 +119,7 @@ export default function GalleryPage() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 pt-28 pb-24 sm:px-6">
+    <div className="mx-auto w-full max-w-6xl px-4 pt-24 pb-[max(3rem,env(safe-area-inset-bottom))] sm:px-6 sm:pt-28 sm:pb-24">
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
         {statusMessage}
       </div>
@@ -237,7 +237,7 @@ export default function GalleryPage() {
                   innerClassName="flex h-full flex-col overflow-hidden"
                 >
                   {/* Clean Strip Thumbnail Stage (Zero Overlaid Pills) */}
-                  <div className="relative flex h-76 items-center justify-center overflow-hidden bg-subtle p-6">
+                  <div className="relative flex h-60 items-center justify-center overflow-hidden bg-subtle p-5 sm:h-76 sm:p-6">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={record.thumbnailDataUrl}
@@ -272,7 +272,7 @@ export default function GalleryPage() {
                     </div>
 
                     {isConfirmingDelete ? (
-                      <div className="flex items-center justify-between gap-2 rounded-2xl border border-accent/35 bg-accent/10 px-3.5 py-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-accent/35 bg-accent/10 px-3.5 py-2">
                         <span className="text-xs font-medium text-accent-fg">
                           Delete strip?
                         </span>

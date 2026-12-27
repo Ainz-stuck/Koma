@@ -14,6 +14,8 @@ import { nanoid } from 'nanoid';
 import {
   ArrowCounterClockwise,
   ArrowLeft,
+  ArrowsInSimple,
+  ArrowsOutSimple,
   ArrowUUpLeft,
   ArrowUUpRight,
   ArrowUpRight,
@@ -136,6 +138,7 @@ export function StripEditor({
   const [selectedStickerId, setSelectedStickerId] = useState<string | null>(
     null
   );
+  const [mobileStageExpanded, setMobileStageExpanded] = useState(false);
 
   // Doodle tool state
   const [doodleColor, setDoodleColor] = useState('#161311');
@@ -628,20 +631,20 @@ export function StripEditor({
   const isWideLayout = stageAspect >= 0.85;
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 pt-24 pb-14 sm:px-6">
+    <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 px-3.5 pt-20 pb-[max(2.5rem,env(safe-area-inset-bottom))] sm:gap-6 sm:px-6 sm:pt-24 sm:pb-14">
       {/* Top Studio Toolbar */}
       <Reveal>
         <BezelCard
           variant="cream"
           radius="xl"
-          innerClassName="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-5 sm:py-3"
+          innerClassName="flex flex-wrap items-center justify-between gap-2.5 px-3 py-2.5 sm:gap-3 sm:px-5 sm:py-3"
         >
           <div className="flex flex-wrap items-center gap-2">
             {onBackToSelect && (
               <button
                 type="button"
                 onClick={onBackToSelect}
-                className="inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-surface px-3.5 py-2 text-xs font-medium text-ink transition-[background-color,color,border-color,transform] duration-500 ease-spring hover:border-ink hover:bg-ink hover:text-canvas active:scale-[0.98]"
+                className="inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink transition-[background-color,color,border-color,transform] duration-500 ease-spring hover:border-ink hover:bg-ink hover:text-canvas active:scale-[0.98] sm:px-3.5 sm:py-2"
               >
                 <ArrowLeft weight="light" className="h-3.5 w-3.5" />
                 <span>Select Shots</span>
@@ -652,7 +655,7 @@ export function StripEditor({
               <button
                 type="button"
                 onClick={onRetake}
-                className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 py-2 text-xs font-medium text-muted transition-[background-color,color,border-color,transform] duration-500 ease-spring hover:border-line-strong hover:text-ink active:scale-[0.98]"
+                className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1.5 text-xs font-medium text-muted transition-[background-color,color,border-color,transform] duration-500 ease-spring hover:border-line-strong hover:text-ink active:scale-[0.98] sm:px-3.5 sm:py-2"
               >
                 <Camera weight="light" className="h-3.5 w-3.5" />
                 <span>New Shoot</span>
@@ -736,20 +739,55 @@ export function StripEditor({
           {saveError}
         </div>
       )}
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_404px]">
-        {/* Left/Center Live Strip Stage */}
-        <Reveal delayMs={60}>
+      <div className="grid grid-cols-1 items-start gap-5 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_404px]">
+        {/* Left/Center Live Strip Stage (sticky compact preview on mobile/tablet) */}
+        <Reveal
+          delayMs={60}
+          className="sticky top-[max(4.5rem,calc(env(safe-area-inset-top)+3.75rem))] z-20 lg:static lg:z-auto"
+        >
           <BezelCard
             as="section"
             variant="cream"
             radius="2xl"
-            innerClassName="relative flex flex-col items-center justify-center px-4 py-7 sm:px-8 sm:py-10 lg:min-h-[calc(100dvh-13rem)]"
+            innerClassName="relative flex flex-col items-center justify-center px-3 py-3 sm:px-6 sm:py-5 lg:min-h-[calc(100dvh-13rem)] lg:px-8 lg:py-10"
           >
             {/* Stage Top Pill Controls */}
-            <div className="mb-6 flex flex-wrap items-center justify-center gap-2.5">
+            <div className="mb-2.5 flex flex-wrap items-center justify-center gap-2 sm:mb-4 lg:mb-6 lg:gap-2.5">
               <Eyebrow tone="light">
                 {editor.layout.replace('-', ' ')} · {mode}
               </Eyebrow>
+
+              <button
+                type="button"
+                aria-pressed={mobileStageExpanded}
+                aria-label={
+                  mobileStageExpanded
+                    ? 'Compact strip preview height'
+                    : 'Expand strip preview height'
+                }
+                onClick={() => setMobileStageExpanded((v) => !v)}
+                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-line-strong bg-surface px-3 py-1 text-[11px] font-medium text-ink transition-[background-color,border-color,transform] duration-300 ease-spring hover:border-ink/40 active:scale-[0.97] lg:hidden"
+              >
+                {mobileStageExpanded ? (
+                  <>
+                    <ArrowsInSimple
+                      weight="light"
+                      className="h-3.5 w-3.5"
+                      aria-hidden="true"
+                    />
+                    <span>Compact</span>
+                  </>
+                ) : (
+                  <>
+                    <ArrowsOutSimple
+                      weight="light"
+                      className="h-3.5 w-3.5"
+                      aria-hidden="true"
+                    />
+                    <span>Expand</span>
+                  </>
+                )}
+              </button>
 
               {hasLiveClips && (
                 <button
@@ -762,7 +800,7 @@ export function StripEditor({
                       return !p;
                     });
                   }}
-                  className={`inline-flex min-h-[38px] items-center gap-2 rounded-full border px-4 py-1.5 text-xs font-medium transition-[transform,background-color,color,border-color,box-shadow] duration-500 ease-spring active:scale-[0.98] ${
+                  className={`inline-flex min-h-[34px] items-center gap-2 rounded-full border px-3.5 py-1 text-xs font-medium transition-[transform,background-color,color,border-color,box-shadow] duration-500 ease-spring active:scale-[0.98] sm:min-h-[38px] sm:px-4 sm:py-1.5 ${
                     isPlayingLive
                       ? 'border-accent bg-accent text-[#FAFAFA] shadow-[0_12px_28px_-12px_rgba(204,50,34,0.55)]'
                       : 'border-line-strong bg-surface text-ink hover:border-accent/50'
@@ -812,8 +850,12 @@ export function StripEditor({
               }}
               className={`relative select-none rounded-md border border-line-strong shadow-[0_28px_64px_-24px_rgba(0,0,0,0.22),0_8px_20px_-10px_rgba(0,0,0,0.10)] dark:shadow-[0_28px_64px_-20px_rgba(0,0,0,0.65)] ${
                 isWideLayout
-                  ? 'w-full max-w-[520px]'
-                  : 'h-[66dvh] max-h-[680px] w-auto max-w-full'
+                  ? mobileStageExpanded
+                    ? 'h-[54dvh] max-h-[480px] w-auto max-w-full lg:h-auto lg:max-h-none lg:w-full lg:max-w-[520px]'
+                    : 'h-[34dvh] max-h-[290px] w-auto max-w-full sm:h-[38dvh] sm:max-h-[340px] lg:h-auto lg:max-h-none lg:w-full lg:max-w-[520px]'
+                  : mobileStageExpanded
+                    ? 'h-[58dvh] max-h-[540px] w-auto max-w-full lg:h-[66dvh] lg:max-h-[680px]'
+                    : 'h-[36dvh] max-h-[320px] w-auto max-w-full sm:h-[40dvh] sm:max-h-[370px] lg:h-[66dvh] lg:max-h-[680px]'
               } ${
                 activeTab === 'doodle'
                   ? 'cursor-crosshair touch-none'
@@ -1052,7 +1094,13 @@ export function StripEditor({
               )}
             </div>
 
-            <p className="mt-5 text-center font-mono text-[11px] tracking-wide text-muted">
+            <p
+              className={`${
+                mobileStageExpanded || activeTab === 'doodle'
+                  ? 'mt-2.5'
+                  : 'hidden'
+              } text-center font-mono text-[11px] tracking-wide text-muted lg:mt-5 lg:block`}
+            >
               {activeTab === 'doodle'
                 ? 'Switch between Ink and Neon glow, or tap Undo anytime.'
                 : 'Tap any sticker on the strip to move, resize, rotate, or delete.'}

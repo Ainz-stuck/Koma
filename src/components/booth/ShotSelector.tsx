@@ -48,7 +48,7 @@ export function ShotSelector({
   };
 
   return (
-    <div className="min-h-[100dvh] bg-darkroom px-4 pt-24 pb-16 text-[#F5F5F7] sm:px-6">
+    <div className="min-h-[100dvh] bg-darkroom px-3.5 pt-20 pb-[max(2.5rem,env(safe-area-inset-bottom))] text-[#F5F5F7] sm:px-6 sm:pt-24 sm:pb-16">
       <div className="mx-auto max-w-5xl">
         {/* Lightbox Header */}
         <Reveal>
@@ -94,7 +94,7 @@ export function ShotSelector({
         </Reveal>
 
         {/* Contact Sheet Grid */}
-        <div className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5">
+        <div className="mt-8 grid grid-cols-1 gap-3.5 min-[360px]:grid-cols-2 sm:grid-cols-3 sm:gap-5">
           {shots.map((shot, idx) => {
             const orderPos = selectedIndices.indexOf(shot.index);
             const isSelected = orderPos >= 0;
@@ -224,6 +224,7 @@ export function ShotSelector({
               disabled={!canConfirm}
               onClick={handleConfirm}
               icon={<ArrowUpRight size={17} weight="light" />}
+              className="w-full justify-between sm:w-auto sm:justify-center"
             >
               Open Strip Editor
             </IslandButton>

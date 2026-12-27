@@ -151,7 +151,7 @@ export function Navbar() {
 
   return (
     <>
-      <header className="fixed top-4 left-1/2 z-40 w-max max-w-[calc(100vw-1.5rem)] -translate-x-1/2">
+      <header className="fixed top-[max(0.75rem,env(safe-area-inset-top))] left-1/2 z-40 w-max max-w-[calc(100vw-1rem)] -translate-x-1/2 sm:top-4 sm:max-w-[calc(100vw-1.5rem)]">
         <div
           className={`flex h-12 items-center gap-1 rounded-full border px-1.5 transition-[background-color,border-color,box-shadow,color] duration-300 ease-spring ${
             menuOpen
@@ -335,14 +335,14 @@ export function Navbar() {
         onClick={(e) => {
           if (e.target === e.currentTarget) setMenuOpen(false);
         }}
-        className={`koma-nav-overlay fixed inset-0 z-30 flex flex-col justify-center px-6 transition-opacity duration-300 ease-spring sm:px-10 ${
+        className={`koma-nav-overlay fixed inset-0 z-30 flex flex-col overflow-y-auto overscroll-contain px-5 transition-opacity duration-300 ease-spring sm:px-10 ${
           menuOpen
             ? 'pointer-events-auto opacity-100'
             : 'pointer-events-none opacity-0'
         }`}
       >
         <div
-          className="mx-auto w-full max-w-3xl pt-16"
+          className="mx-auto my-auto w-full max-w-3xl pt-20 pb-[max(2rem,env(safe-area-inset-bottom))]"
           onClick={(e) => e.stopPropagation()}
         >
           <div className="mb-8 flex items-center justify-between gap-4">
@@ -378,7 +378,7 @@ export function Navbar() {
                   }`}
                 >
                   <div>
-                    <span className="block font-display text-3xl font-medium tracking-tight text-[#F5F5F7] transition-colors duration-200 group-hover:text-accent-fg sm:text-5xl">
+                    <span className="block font-display text-2xl font-medium tracking-tight text-[#F5F5F7] transition-colors duration-200 group-hover:text-accent-fg min-[380px]:text-3xl sm:text-5xl">
                       {item.label}
                     </span>
                     <span className="mt-1 block text-xs text-[#9E9EA9] sm:text-sm">

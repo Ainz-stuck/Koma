@@ -123,7 +123,7 @@ function getIslandClasses(
   className?: string
 ): string {
   return cx(
-    'group inline-flex items-center justify-center whitespace-nowrap rounded-full font-medium select-none',
+    'group inline-flex max-w-full items-center justify-center whitespace-nowrap rounded-full font-medium select-none',
     'transition-[transform,background-color,color,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.32,0.72,0,1)]',
     'active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50',
     'disabled:pointer-events-none disabled:opacity-45',
@@ -153,7 +153,7 @@ function IslandInner({
           {leadingIcon}
         </span>
       ) : null}
-      <span>{children}</span>
+      <span className="min-w-0 truncate">{children}</span>
       {icon ? (
         <span
           className={cx(

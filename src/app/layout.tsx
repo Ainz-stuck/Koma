@@ -50,6 +50,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
+  viewportFit: 'cover',
   themeColor: [
     { media: '(prefers-color-scheme: light)', color: '#FAFAFA' },
     { media: '(prefers-color-scheme: dark)', color: '#0E0E10' },
@@ -70,7 +71,7 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
-      <body className="bg-canvas text-ink antialiased selection:bg-accent/20 selection:text-ink">
+      <body className="overflow-x-clip bg-canvas text-ink antialiased selection:bg-accent/20 selection:text-ink">
         <a href="#main-content" className="koma-skip-link">
           Skip to main content
         </a>

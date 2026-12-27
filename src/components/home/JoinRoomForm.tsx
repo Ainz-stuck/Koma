@@ -54,7 +54,7 @@ export function JoinRoomForm() {
     <div className="w-full sm:max-w-[292px] sm:flex-1">
       <form
         onSubmit={handleJoinSubmit}
-        className="group/join flex h-[52px] w-full items-center gap-1.5 rounded-full border border-line-strong bg-surface pl-4 pr-2 shadow-[0_1px_2px_rgba(17,17,19,0.04)] transition-[border-color,box-shadow] duration-200 ease-spring hover:border-ink/30 focus-within:border-accent focus-within:ring-4 focus-within:ring-accent/12 dark:shadow-none"
+        className="group/join flex h-[52px] w-full items-center gap-1.5 rounded-full border border-line-strong bg-surface pl-3 pr-1.5 shadow-[0_1px_2px_rgba(17,17,19,0.04)] transition-[border-color,box-shadow] duration-200 ease-spring hover:border-ink/30 focus-within:border-accent focus-within:ring-4 focus-within:ring-accent/12 sm:pl-4 sm:pr-2 dark:shadow-none"
       >
         <label htmlFor="duo-room-code" className="sr-only">
           5-letter Duo room code
@@ -85,7 +85,7 @@ export function JoinRoomForm() {
         <button
           type="submit"
           disabled={!isReady}
-          className={`group/btn inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-full px-4 font-sans text-xs font-semibold whitespace-nowrap transition-[background-color,color,border-color,transform,box-shadow] duration-200 ease-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 ${
+          className={`group/btn inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-full px-3 font-sans text-xs font-semibold whitespace-nowrap transition-[background-color,color,border-color,transform,box-shadow] duration-200 ease-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 sm:px-4 ${
             isReady
               ? 'cursor-pointer bg-ink text-canvas shadow-sm hover:bg-ink/90 active:scale-[0.97]'
               : 'cursor-not-allowed border border-line bg-subtle text-muted'

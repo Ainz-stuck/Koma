@@ -273,7 +273,7 @@ function UploadStage({
   };
 
   return (
-    <div className="min-h-[100dvh] bg-darkroom px-4 pt-24 pb-10 text-[#F5F5F7] sm:px-6 sm:pb-16">
+    <div className="min-h-[100dvh] bg-darkroom px-4 pt-20 pb-[max(2.5rem,env(safe-area-inset-bottom))] text-[#F5F5F7] sm:px-6 sm:pt-24 sm:pb-16">
       <div className="mx-auto max-w-4xl">
         <Reveal>
           <div className="flex flex-wrap items-end justify-between gap-4">
@@ -380,7 +380,7 @@ function UploadStage({
 
         {/* Uploaded photo grid */}
         {uploads.length > 0 && (
-          <div className="mt-7 grid grid-cols-2 gap-4 sm:grid-cols-3">
+          <div className="mt-7 grid grid-cols-1 gap-4 min-[380px]:grid-cols-2 sm:grid-cols-3">
             {uploads.map((item, idx) => (
               <BezelCard
                 key={item.id}
@@ -467,6 +467,7 @@ function UploadStage({
             size="lg"
             disabled={uploads.length === 0 || processing}
             onClick={handleContinue}
+            className="w-full justify-between sm:w-auto sm:justify-center"
             leadingIcon={<Check size={17} weight="light" />}
             icon={<ArrowUpRight size={17} weight="light" />}
           >
@@ -959,7 +960,7 @@ function CameraCaptureStage({
         : '';
 
   return (
-    <div className="relative flex min-h-[100dvh] flex-col justify-between overflow-hidden bg-darkroom pt-24 pb-10 text-[#F5F5F7]">
+    <div className="relative flex min-h-[100dvh] flex-col justify-between overflow-hidden bg-darkroom pt-20 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-[#F5F5F7] sm:pt-24 sm:pb-10">
       {/* Screen-reader live regions for countdown, shutter, pose prompts & Duo chat */}
       <div className="sr-only" role="status" aria-live="assertive" aria-atomic="true">
         {assertiveAnnouncement}
@@ -1091,7 +1092,7 @@ function CameraCaptureStage({
           className="w-full"
           innerClassName="p-2 sm:p-2.5"
         >
-          <div className="relative aspect-[4/3] max-h-[60dvh] w-full overflow-hidden rounded-xl border border-white/10 bg-black">
+          <div className="relative aspect-[4/3] max-h-[52dvh] w-full overflow-hidden rounded-xl border border-white/10 bg-black sm:max-h-[60dvh]">
             {mode === 'duo' ? (
               <div className="grid h-full w-full grid-cols-2">
                 {mySeat === 0 ? (
@@ -1191,10 +1192,10 @@ function CameraCaptureStage({
         <BezelCard
           variant="dark"
           radius="xl"
-          innerClassName="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5"
+          innerClassName="flex flex-col gap-3 px-3 py-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-3.5"
         >
           {/* Live film-strip thumbnail rail */}
-          <div className="flex flex-1 items-center gap-2 overflow-x-auto py-0.5">
+          <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto py-0.5">
             {Array.from({ length: totalShots }).map((_, idx) => {
               const pairedShot = duoShots.find((s) => s.index === idx);
               const thumbUrl = capturedThumbs[idx];
@@ -1245,8 +1246,8 @@ function CameraCaptureStage({
 
           {/* Duo Quick Reaction Dock + Collapsible Chat Toggle */}
           {mode === 'duo' && (
-            <div className="flex items-center gap-2">
-              <div className="flex items-center gap-1 rounded-full border border-white/10 bg-darkroom/80 px-2 py-1">
+            <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
+              <div className="flex items-center gap-0.5 rounded-full border border-white/10 bg-darkroom/80 px-1.5 py-1 sm:gap-1 sm:px-2">
                 {QUICK_REACTIONS.map((emoji) => (
                   <button
                     key={emoji}
@@ -1282,9 +1283,9 @@ function CameraCaptureStage({
           )}
         </BezelCard>
 
-        {/* Floating Duo Mini Chat Drawer Overlay */}
+        {/* Floating Duo Mini Chat Drawer Overlay (viewport-safe bottom sheet on mobile) */}
         {mode === 'duo' && chatOpen && (
-          <div className="koma-shadow-ambient absolute right-4 bottom-24 z-30 w-72 overflow-hidden rounded-2xl border border-white/15 bg-[#161619]/95 backdrop-blur-2xl sm:right-6 sm:w-80">
+          <div className="koma-shadow-ambient fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 flex max-h-[58dvh] flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#161619]/95 backdrop-blur-2xl sm:inset-x-auto sm:right-6 sm:bottom-24 sm:w-80">
             <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
               <span className="font-mono text-[10px] font-semibold tracking-[0.2em] text-[#F25C4B] uppercase">
                 Booth Chat
@@ -1293,13 +1294,13 @@ function CameraCaptureStage({
                 type="button"
                 onClick={() => setChatOpen(false)}
                 aria-label="Close chat"
-                className="flex h-7 w-7 items-center justify-center rounded-full text-[#F5F5F7]/65 transition-colors duration-300 ease-spring hover:bg-white/10 hover:text-[#F5F5F7]"
+                className="flex h-8 w-8 items-center justify-center rounded-full text-[#F5F5F7]/65 transition-colors duration-300 ease-spring hover:bg-white/10 hover:text-[#F5F5F7]"
               >
                 <X size={14} weight="light" />
               </button>
             </div>
 
-            <div className="max-h-48 space-y-2.5 overflow-y-auto px-4 py-3 text-xs">
+            <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-4 py-3 text-xs sm:max-h-48">
               {messages.length === 0 ? (
                 <p className="py-4 text-center text-[#F5F5F7]/50">
                   Send a quick note to your booth partner…

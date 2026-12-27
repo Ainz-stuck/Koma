@@ -99,6 +99,11 @@ textarea:focus-visible,
   contain-intrinsic-size: auto 280px;
 }
 
+/* Safe-area padding helpers for notched/home-indicator mobile viewports */
+.koma-safe-bottom {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
+
 /* Custom weighted spring easing & diffused ambient elevation */
 .ease-spring {
   transition-timing-function: cubic-bezier(0.32, 0.72, 0, 1);

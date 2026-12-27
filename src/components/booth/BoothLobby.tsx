@@ -426,11 +426,11 @@ export function BoothLobby({
         )}
 
         {/* Seat badge: solid darkroom pill without scroll-repainting blur */}
-        <div className="pointer-events-none absolute bottom-3 left-3 flex items-center gap-1.5 rounded-full border border-white/12 bg-darkroom/90 px-3 py-1 font-mono text-[10px] font-medium tracking-[0.06em] text-[#F5F5F7]">
-          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-          <span className="max-w-[200px] truncate">{myBadgeText}</span>
+        <div className="pointer-events-none absolute bottom-2 left-2 flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-full border border-white/12 bg-darkroom/90 px-2.5 py-0.5 font-mono text-[10px] font-medium tracking-[0.06em] text-[#F5F5F7] sm:bottom-3 sm:left-3 sm:max-w-[calc(100%-1.5rem)] sm:px-3 sm:py-1">
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
+          <span className="min-w-0 truncate">{myBadgeText}</span>
           {mode === 'duo' && me?.ready && (
-            <span className="ml-1 rounded-full bg-accent px-1.5 py-0.5 text-[9px] font-semibold tracking-wider text-[#FAFAFA]">
+            <span className="ml-0.5 shrink-0 rounded-full bg-accent px-1.5 py-0.5 text-[9px] font-semibold tracking-wider text-[#FAFAFA] sm:ml-1">
               READY
             </span>
           )}
@@ -477,19 +477,19 @@ export function BoothLobby({
           </div>
         )}
 
-        <div className="pointer-events-none absolute right-3 bottom-3 flex items-center gap-1.5 rounded-full border border-white/12 bg-darkroom/90 px-3 py-1 font-mono text-[10px] font-medium tracking-[0.06em] text-[#F5F5F7]">
+        <div className="pointer-events-none absolute right-2 bottom-2 flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-full border border-white/12 bg-darkroom/90 px-2.5 py-0.5 font-mono text-[10px] font-medium tracking-[0.06em] text-[#F5F5F7] sm:right-3 sm:bottom-3 sm:max-w-[calc(100%-1.5rem)] sm:px-3 sm:py-1">
           <span
-            className={`h-1.5 w-1.5 rounded-full ${
+            className={`h-1.5 w-1.5 shrink-0 rounded-full ${
               hasPartner ? 'bg-emerald-400' : 'animate-pulse bg-amber-400'
             }`}
           />
-          <span className="max-w-[200px] truncate">
+          <span className="min-w-0 truncate">
             {hasPartner
               ? `${partnerLabel} (${partnerSeatLabel})`
               : `Open Seat (${partnerSeatLabel})`}
           </span>
           {partner?.ready && (
-            <span className="ml-1 rounded-full bg-accent px-1.5 py-0.5 text-[9px] font-semibold tracking-wider text-[#FAFAFA]">
+            <span className="ml-0.5 shrink-0 rounded-full bg-accent px-1.5 py-0.5 text-[9px] font-semibold tracking-wider text-[#FAFAFA] sm:ml-1">
               READY
             </span>
           )}
@@ -502,7 +502,7 @@ export function BoothLobby({
     mode === 'duo' && Boolean(me?.ready) && Boolean(partner?.ready);
 
   return (
-    <div className="mx-auto min-h-[100dvh] max-w-6xl px-4 pt-24 pb-16 sm:px-6">
+    <div className="mx-auto min-h-[100dvh] max-w-6xl px-3.5 pt-20 pb-[max(2.5rem,env(safe-area-inset-bottom))] sm:px-6 sm:pt-24 sm:pb-16">
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
         {liveStatus}
       </div>
@@ -547,68 +547,22 @@ export function BoothLobby({
                 )}
               </button>
 
-              {/* QR Invite Floating Popover */}
-              <div className="relative">
-                <button
-                  ref={qrTriggerRef}
-                  type="button"
-                  onClick={() => setQrOpen((prev) => !prev)}
-                  aria-expanded={qrOpen}
-                  aria-controls="duo-qr-popover"
-                  className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-medium whitespace-nowrap transition-[transform,background-color,color] duration-300 ease-spring active:scale-[0.98] ${
-                    qrOpen
-                      ? 'border-ink bg-ink text-canvas'
-                      : 'border-line-strong bg-surface text-ink hover:bg-subtle'
-                  }`}
-                >
-                  <QrCode size={15} weight="light" aria-hidden="true" />
-                  <span>QR Invite</span>
-                </button>
-
-                {qrOpen && (
-                  <div
-                    ref={qrPopoverRef}
-                    id="duo-qr-popover"
-                    role="dialog"
-                    aria-label="Scan QR code to join Duo room"
-                    tabIndex={-1}
-                    className="koma-shadow-ambient absolute left-0 z-30 mt-3 w-64 rounded-2xl border border-line-strong bg-surface p-4"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-display text-sm font-semibold text-ink">
-                        Scan to Join Duo
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setQrOpen(false)}
-                        aria-label="Close QR invite"
-                        className="relative flex h-9 w-9 items-center justify-center rounded-full text-muted transition-colors duration-300 ease-spring hover:bg-subtle hover:text-ink after:absolute after:-inset-1 sm:after:inset-0"
-                      >
-                        <X size={14} weight="light" aria-hidden="true" />
-                      </button>
-                    </div>
-                    <div className="mt-3 flex aspect-square items-center justify-center rounded-xl border border-line bg-[#FAFAFA] p-2.5">
-                      {qrDataUrl ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={qrDataUrl}
-                          alt={`QR code for room ${roomCode}`}
-                          className="h-full w-full rounded-lg object-contain"
-                        />
-                      ) : (
-                        <CircleNotch
-                          size={20}
-                          weight="light"
-                          className="animate-spin text-muted"
-                        />
-                      )}
-                    </div>
-                    <p className="mt-2.5 text-center font-mono text-[11px] tracking-[0.24em] text-muted">
-                      {roomCode}
-                    </p>
-                  </div>
-                )}
-              </div>
+              {/* QR Invite Trigger (modal sheet renders outside Reveal to stay viewport-fixed) */}
+              <button
+                ref={qrTriggerRef}
+                type="button"
+                onClick={() => setQrOpen((prev) => !prev)}
+                aria-expanded={qrOpen}
+                aria-controls="duo-qr-popover"
+                className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-medium whitespace-nowrap transition-[transform,background-color,color] duration-300 ease-spring active:scale-[0.98] ${
+                  qrOpen
+                    ? 'border-ink bg-ink text-canvas'
+                    : 'border-line-strong bg-surface text-ink hover:bg-subtle'
+                }`}
+              >
+                <QrCode size={15} weight="light" aria-hidden="true" />
+                <span>QR Invite</span>
+              </button>
 
               {process.env.NODE_ENV !== 'production' && (
                 <a
@@ -788,7 +742,7 @@ export function BoothLobby({
                     aria-label="Select camera"
                     value={selectedDeviceId || ''}
                     onChange={(e) => onSelectDevice(e.target.value)}
-                    className="max-w-[210px] truncate rounded-full border border-white/15 bg-white/[0.08] px-3.5 py-1.5 text-xs text-[#F5F5F7] transition-colors duration-300 ease-spring focus:border-[#F25C4B] focus:outline-none"
+                    className="max-w-[155px] truncate rounded-full border border-white/15 bg-white/[0.08] px-3 py-1.5 text-xs text-[#F5F5F7] transition-colors duration-300 ease-spring focus:border-[#F25C4B] focus:outline-none sm:max-w-[210px] sm:px-3.5"
                   >
                     {devices.map((device, idx) => (
                       <option
@@ -897,13 +851,24 @@ export function BoothLobby({
                   )
                 }
               >
-                {bothReady
-                  ? 'Both Ready, Opening Curtain…'
-                  : me?.ready
-                    ? partner?.connected
-                      ? `Ready! Waiting for ${partner.name}… (Click to cancel)`
-                      : 'Ready! Share code to invite partner…'
-                    : "I'm Ready"}
+                {bothReady ? (
+                  'Both Ready, Opening Curtain…'
+                ) : me?.ready ? (
+                  partner?.connected ? (
+                    <>
+                      <span className="sm:hidden">
+                        Ready! Waiting… (Tap to cancel)
+                      </span>
+                      <span className="hidden sm:inline">
+                        Ready! Waiting for {partner.name}… (Click to cancel)
+                      </span>
+                    </>
+                  ) : (
+                    'Ready! Share code to invite partner…'
+                  )
+                ) : (
+                  "I'm Ready"
+                )}
               </IslandButton>
             ) : (
               <>
@@ -915,7 +880,7 @@ export function BoothLobby({
                     unlockAudio();
                     onStartSolo?.();
                   }}
-                  className="flex-1 justify-between"
+                  className="w-full justify-between sm:w-auto sm:flex-1"
                   leadingIcon={<Camera size={18} weight="light" />}
                   icon={<ArrowUpRight size={17} weight="light" />}
                 >
@@ -927,6 +892,7 @@ export function BoothLobby({
                     variant="light"
                     size="lg"
                     onClick={onSwitchToUpload}
+                    className="w-full sm:w-auto"
                     leadingIcon={
                       <UploadSimple
                         size={17}
@@ -949,7 +915,7 @@ export function BoothLobby({
             as="aside"
             variant="light"
             radius="2xl"
-            innerClassName="space-y-5 p-5 sm:p-6"
+            innerClassName="space-y-5 p-4 sm:p-6"
           >
             {/* Segmented Tab Bar */}
             <div
@@ -966,7 +932,7 @@ export function BoothLobby({
                 tabIndex={activeTab === 'setup' ? 0 : -1}
                 onClick={() => setActiveTab('setup')}
                 onKeyDown={(e) => handleLobbyTabKeyDown(e, 0)}
-                className={`min-h-[38px] rounded-full px-2.5 py-2 text-xs font-medium whitespace-nowrap transition-[background-color,color] duration-300 ease-spring ${
+                className={`min-h-[38px] rounded-full px-1.5 py-2 text-[11px] font-medium whitespace-nowrap transition-[background-color,color] duration-300 ease-spring sm:px-2.5 sm:text-xs ${
                   activeTab === 'setup'
                     ? 'bg-ink text-canvas'
                     : 'text-muted hover:text-ink'
@@ -984,7 +950,7 @@ export function BoothLobby({
                 tabIndex={activeTab === 'look' ? 0 : -1}
                 onClick={() => setActiveTab('look')}
                 onKeyDown={(e) => handleLobbyTabKeyDown(e, 1)}
-                className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-full px-2.5 py-2 text-xs font-medium whitespace-nowrap transition-[background-color,color] duration-300 ease-spring ${
+                className={`inline-flex min-h-[38px] items-center justify-center gap-1 rounded-full px-1.5 py-2 text-[11px] font-medium whitespace-nowrap transition-[background-color,color] duration-300 ease-spring sm:gap-1.5 sm:px-2.5 sm:text-xs ${
                   activeTab === 'look'
                     ? 'bg-ink text-canvas'
                     : 'text-muted hover:text-ink'
@@ -1013,13 +979,13 @@ export function BoothLobby({
                 tabIndex={activeTab === 'tag' ? 0 : -1}
                 onClick={() => setActiveTab('tag')}
                 onKeyDown={(e) => handleLobbyTabKeyDown(e, 2)}
-                className={`min-h-[38px] rounded-full px-2.5 py-2 text-xs font-medium whitespace-nowrap transition-[background-color,color] duration-300 ease-spring ${
+                className={`min-h-[38px] rounded-full px-1.5 py-2 text-[11px] font-medium whitespace-nowrap transition-[background-color,color] duration-300 ease-spring sm:px-2.5 sm:text-xs ${
                   activeTab === 'tag'
                     ? 'bg-ink text-canvas'
                     : 'text-muted hover:text-ink'
                 }`}
               >
-                Tag &amp; Prompts
+                Tag<span className="hidden min-[380px]:inline"> &amp; Prompts</span>
               </button>
             </div>
 
@@ -1098,7 +1064,7 @@ export function BoothLobby({
                 </div>
 
                 {/* Capture Mode & Countdown */}
-                <div className="grid grid-cols-2 gap-3 border-t border-line pt-5">
+                <div className="grid grid-cols-1 gap-3 border-t border-line pt-5 min-[420px]:grid-cols-2">
                   <div>
                     <h2 className="font-mono text-[10px] font-semibold tracking-[0.22em] text-muted uppercase">
                       Capture Mode
@@ -1279,7 +1245,7 @@ export function BoothLobby({
                     </span>
                   </div>
 
-                  <div className="mt-3 grid grid-cols-2 gap-2">
+                  <div className="mt-3 grid grid-cols-1 gap-2 min-[380px]:grid-cols-2">
                     {SPLIT_SCENES.map((scene) => {
                       const active = settings.splitScene === scene.id;
                       return (
@@ -1487,6 +1453,58 @@ export function BoothLobby({
           </BezelCard>
         </Reveal>
       </div>
+
+      {/* Responsive QR Invite Modal Sheet (mounted outside Reveal for true viewport fixed positioning) */}
+      {mode === 'duo' && roomCode && qrOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-darkroom/60 p-4 backdrop-blur-sm"
+          onClick={() => setQrOpen(false)}
+        >
+          <div
+            ref={qrPopoverRef}
+            id="duo-qr-popover"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Scan QR code to join Duo room"
+            tabIndex={-1}
+            onClick={(e) => e.stopPropagation()}
+            className="koma-shadow-ambient w-full max-w-xs rounded-2xl border border-line-strong bg-surface p-5 focus:outline-none"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-display text-base font-semibold text-ink">
+                Scan to Join Duo
+              </span>
+              <button
+                type="button"
+                onClick={() => setQrOpen(false)}
+                aria-label="Close QR invite"
+                className="flex h-9 w-9 items-center justify-center rounded-full text-muted transition-colors duration-300 ease-spring hover:bg-subtle hover:text-ink"
+              >
+                <X size={15} weight="light" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="mt-3 flex aspect-square items-center justify-center rounded-xl border border-line bg-[#FAFAFA] p-3">
+              {qrDataUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={qrDataUrl}
+                  alt={`QR code for room ${roomCode}`}
+                  className="h-full w-full rounded-lg object-contain"
+                />
+              ) : (
+                <CircleNotch
+                  size={22}
+                  weight="light"
+                  className="animate-spin text-muted"
+                />
+              )}
+            </div>
+            <p className="mt-3 text-center font-mono text-xs font-semibold tracking-[0.26em] text-ink">
+              {roomCode}
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

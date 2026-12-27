@@ -363,7 +363,7 @@ export function StripEditorDock({
         <div
           role="tablist"
           aria-label="Strip editor tools"
-          className="grid grid-cols-5 gap-1 border-b border-line bg-subtle p-2"
+          className="grid grid-cols-5 gap-1 border-b border-line bg-subtle p-1.5 sm:p-2"
         >
           {DOCK_TABS.map((tab, idx) => {
             const Icon = tab.icon;
@@ -379,14 +379,14 @@ export function StripEditorDock({
                 tabIndex={isActive ? 0 : -1}
                 onClick={() => onSelectTab(tab.id)}
                 onKeyDown={(e) => handleDockTabKeyDown(e, idx)}
-                className={`flex min-h-[44px] flex-col items-center justify-center gap-1 rounded-xl py-2 text-[11px] font-medium transition-[background-color,color,box-shadow,transform] duration-500 ease-spring active:scale-[0.97] ${
+                className={`flex min-h-[44px] flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-[10px] font-medium transition-[background-color,color,box-shadow,transform] duration-500 ease-spring active:scale-[0.97] sm:text-[11px] ${
                   isActive
                     ? 'bg-ink text-canvas shadow-sm'
                     : 'text-muted hover:bg-surface hover:text-ink'
                 }`}
               >
-                <Icon weight="light" className="h-4 w-4" aria-hidden="true" />
-                <span>{tab.label}</span>
+                <Icon weight="light" className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="max-w-full truncate">{tab.label}</span>
               </button>
             );
           })}
@@ -397,7 +397,7 @@ export function StripEditorDock({
           id="dock-tabpanel"
           role="tabpanel"
           aria-labelledby={`dock-tab-${activeTab}`}
-          className="flex-1 space-y-6 overflow-y-auto p-5"
+          className="flex-1 space-y-5 overflow-y-auto p-4 sm:space-y-6 sm:p-5"
         >
           {/* FRAMES TAB */}
           {activeTab === 'frames' && (
@@ -458,7 +458,7 @@ export function StripEditorDock({
                     <label className="mb-3 block font-mono text-[10px] font-medium tracking-[0.2em] text-muted uppercase">
                       Frame Packs
                     </label>
-                    <div className="grid grid-cols-2 gap-2.5">
+                    <div className="grid grid-cols-1 gap-2.5 min-[360px]:grid-cols-2">
                       {FRAME_THEMES.map((theme) => {
                         const active =
                           editor.frameTheme === theme.id &&
@@ -588,7 +588,7 @@ export function StripEditorDock({
                 <label className="mb-3 block font-mono text-[10px] font-medium tracking-[0.2em] text-muted uppercase">
                   Analog Color Grades
                 </label>
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 gap-2.5 min-[360px]:grid-cols-2">
                   {FILTERS.map((f) => {
                     const active = editor.filter === f.id;
                     return (
@@ -845,7 +845,7 @@ export function StripEditorDock({
                       <span>Remove</span>
                     </button>
                   </div>
-                  <div className="mt-3 grid grid-cols-2 gap-3">
+                  <div className="mt-3 grid grid-cols-1 gap-3 min-[380px]:grid-cols-2">
                     <label className="text-[11px] font-medium text-muted">
                       Size ({Math.round(selectedSticker.scale * 100)}%)
                       <input
@@ -888,7 +888,7 @@ export function StripEditorDock({
                 </div>
               )}
 
-              <div className="grid grid-cols-4 gap-2">
+              <div className="grid grid-cols-3 gap-2 min-[380px]:grid-cols-4">
                 {filteredStickers.map((sticker) => (
                   <button
                     key={sticker.id}
@@ -943,7 +943,7 @@ export function StripEditorDock({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 min-[380px]:grid-cols-2">
                 <div>
                   <label className="mb-2.5 block font-mono text-[10px] font-medium tracking-[0.2em] text-muted uppercase">
                     Brush Size

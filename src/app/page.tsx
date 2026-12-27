@@ -79,7 +79,7 @@ export default function HomePage() {
   return (
     <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8">
       {/* SECTION 1: ASYMMETRIC SPLIT HERO (IMMEDIATE LCP PAINT, NO REVEAL DELAY) */}
-      <section className="pt-20 pb-14 lg:pt-24 lg:pb-20">
+      <section className="pt-24 pb-12 lg:pt-24 lg:pb-20">
         <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
           <div className="w-full lg:col-span-7">
             <h1 className="font-display text-4xl leading-[1.1] font-semibold tracking-[-0.03em] text-ink pb-1 sm:text-5xl lg:text-[3.75rem]">
@@ -275,7 +275,7 @@ export default function HomePage() {
       {/* SECTION 4: RECENT FILM ROLL (AUTO-HIDES WHEN EMPTY) + MINIMAL FOOTER */}
       <RecentFilmRoll />
 
-      <footer className="border-t border-line py-8">
+      <footer className="border-t border-line py-8 pb-[max(2rem,env(safe-area-inset-bottom))]">
         <div className="flex flex-col items-start justify-between gap-5 sm:flex-row sm:items-center">
           <Link
             href="/"

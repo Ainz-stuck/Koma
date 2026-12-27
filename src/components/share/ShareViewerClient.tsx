@@ -108,7 +108,7 @@ export function ShareViewerClient({
 
   if (!share) {
     return (
-      <div className="mx-auto flex min-h-[75dvh] max-w-xl flex-col items-center justify-center px-4 pt-28 pb-24 text-center">
+      <div className="mx-auto flex min-h-[75dvh] max-w-xl flex-col items-center justify-center px-4 pt-24 pb-[max(3rem,env(safe-area-inset-bottom))] text-center sm:pt-28 sm:pb-24">
         <BezelCard
           variant="cream"
           radius="2xl"
@@ -152,7 +152,7 @@ export function ShareViewerClient({
         : 'Solo Session';
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 pt-28 pb-24 sm:px-6">
+    <div className="mx-auto w-full max-w-5xl px-4 pt-24 pb-[max(3rem,env(safe-area-inset-bottom))] sm:px-6 sm:pt-28 sm:pb-24">
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
         {statusMessage}
       </div>
@@ -163,7 +163,7 @@ export function ShareViewerClient({
           as="section"
           variant="cream"
           radius="2xl"
-          innerClassName="flex flex-col items-center px-5 py-9 sm:px-10 sm:py-12"
+          innerClassName="flex flex-col items-center px-4 py-6 sm:px-10 sm:py-12"
         >
           {share.hasGif && share.gifUrl && (
             <div
@@ -205,7 +205,7 @@ export function ShareViewerClient({
             src={activeImageUrl}
             alt={share.title || 'Koma shared photo strip'}
             fetchPriority="high"
-            className="max-h-[74dvh] w-auto max-w-full rounded-md border border-line shadow-[0_28px_72px_-24px_rgba(0,0,0,0.24),0_10px_24px_-12px_rgba(0,0,0,0.10)] dark:shadow-[0_28px_72px_-20px_rgba(0,0,0,0.68)]"
+            className="max-h-[62dvh] w-auto max-w-full rounded-md border border-line shadow-[0_28px_72px_-24px_rgba(0,0,0,0.24),0_10px_24px_-12px_rgba(0,0,0,0.10)] sm:max-h-[74dvh] dark:shadow-[0_28px_72px_-20px_rgba(0,0,0,0.68)]"
           />
         </BezelCard>
 
@@ -308,7 +308,7 @@ export function ShareViewerClient({
               <BezelCard
                 variant="cream"
                 radius="2xl"
-                innerClassName="flex items-center gap-4 p-4 sm:p-5"
+                innerClassName="flex flex-col items-center gap-3 p-4 text-center min-[380px]:flex-row min-[380px]:gap-4 min-[380px]:text-left sm:p-5"
               >
                 <div className="shrink-0 rounded-xl border border-black/10 bg-white p-1.5">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
