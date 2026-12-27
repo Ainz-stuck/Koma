@@ -541,4 +541,85 @@ describe('attachSocketHandlers', () => {
       isNewSocketSessionRequest('/socket.io/?EIO=4&transport=websocket&sid=abc123')
     ).toBe(false);
   });
+
+  it('delivers room:create ack before room:state and supports host preferredCode recovery', async () => {
+    let mutations = 0;
+    const httpServer: HttpServer = createServer();
+    const io = new SocketIOServer(httpServer, { maxHttpBufferSize: 15e6 });
+    const rooms = new RoomManager();
+    const { clearTimers } = attachSocketHandlers(io, rooms, {
+      onRoomsMutated: () => {
+        mutations += 1;
+      },
+    });
+    await new Promise<void>((resolve) =>
+      httpServer.listen(0, '127.0.0.1', () => resolve())
+    );
+    const port = (httpServer.address() as AddressInfo).port;
+    const client = createClient(`http://127.0.0.1:${port}`, {
+      transports: ['websocket'],
+      reconnection: false,
+    });
+    const other = createClient(`http://127.0.0.1:${port}`, {
+      transports: ['websocket'],
+      reconnection: false,
+    });
+
+    try {
+      await Promise.all([
+        new Promise<void>((res, rej) => {
+          client.once('connect', () => res());
+          client.once('connect_error', rej);
+        }),
+        new Promise<void>((res, rej) => {
+          other.once('connect', () => res());
+          other.once('connect_error', rej);
+        }),
+      ]);
+
+      const order: string[] = [];
+      const stateSeen = new Promise<void>((resolve) => {
+        client.once('room:state', () => {
+          order.push('room:state');
+          resolve();
+        });
+      });
+
+      const created = await new Promise<{
+        ok: boolean;
+        room: RoomState;
+        participantId: string;
+      }>((resolve) => {
+        client.emit(
+          'room:create',
+          { name: 'Mina', preferredCode: 'MSF4L' },
+          (res: { ok: boolean; room: RoomState; participantId: string }) => {
+            order.push('ack');
+            resolve(res);
+          }
+        );
+      });
+      await stateSeen;
+
+      expect(created.ok).toBe(true);
+      expect(created.room.code).toBe('MSF4L');
+      expect(order).toEqual(['ack', 'room:state']);
+      expect(mutations).toBeGreaterThanOrEqual(1);
+
+      // Second client cannot hijack active MSF4L via preferredCode
+      const second = await emitAck<{ ok: boolean; room: RoomState }>(
+        other,
+        'room:create',
+        { name: 'Other', preferredCode: 'MSF4L' }
+      );
+      expect(second.ok).toBe(true);
+      expect(second.room.code).not.toBe('MSF4L');
+    } finally {
+      clearTimers();
+      client.disconnect();
+      other.disconnect();
+      await new Promise<void>((resolve) => io.close(() => resolve()));
+      httpServer.close();
+    }
+  });
 });

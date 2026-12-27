@@ -32,6 +32,7 @@ type AckFn = (response: Record<string, unknown>) => void;
 
 export interface AttachSocketHandlersOptions {
   shootGraceMs?: number;
+  onRoomsMutated?: () => void;
 }
 
 export function normalizeAllowedOrigins(raw: string | undefined): string[] {
@@ -157,6 +158,9 @@ export function attachSocketHandlers(
   options: AttachSocketHandlersOptions = {}
 ): { clearTimers: () => void } {
   const shootGraceMs = options.shootGraceMs ?? DEFAULT_SHOOT_GRACE_MS;
+  const notifyMutated = () => {
+    options.onRoomsMutated?.();
+  };
   const shootTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   const clearShootTimer = (code: string) => {
@@ -217,6 +221,7 @@ export function attachSocketHandlers(
       data.participantId = undefined;
       if (!isParticipantConnectedElsewhere(io, prevCode, prevId, socket.id)) {
         const res = rooms.leaveRoom(prevCode, prevId);
+        if (res.removed) notifyMutated();
         if (res.room) {
           io.to(prevCode).emit('room:state', res.room);
         } else {
@@ -232,6 +237,7 @@ export function attachSocketHandlers(
           participantId?: unknown;
           name?: unknown;
           city?: unknown;
+          preferredCode?: unknown;
           settings?: Partial<BoothSettings>;
         } = {},
         ack?: AckFn
@@ -249,10 +255,20 @@ export function attachSocketHandlers(
             : nanoid(12);
         const name = typeof payload?.name === 'string' ? payload.name : undefined;
         const city = typeof payload?.city === 'string' ? payload.city : undefined;
+        const preferredCode =
+          typeof payload?.preferredCode === 'string'
+            ? payload.preferredCode
+            : undefined;
 
         let room;
         try {
-          room = rooms.createRoom(participantId, name, payload?.settings, city);
+          room = rooms.createRoom(
+            participantId,
+            name,
+            payload?.settings,
+            city,
+            preferredCode
+          );
         } catch (err) {
           const errorCode =
             err instanceof RoomCapacityError ? 'SERVER_BUSY' : 'CREATE_FAILED';
@@ -263,9 +279,11 @@ export function attachSocketHandlers(
         data.roomCode = room.code;
         data.participantId = participantId;
         void socket.join(room.code);
+        notifyMutated();
 
-        io.to(room.code).emit('room:state', room);
+        // Acknowledge caller before broadcasting room:state so client creation settles cleanly.
         respond(ack, { ok: true, room, participantId });
+        io.to(room.code).emit('room:state', room);
       }
     );
 
@@ -312,14 +330,11 @@ export function attachSocketHandlers(
         data.roomCode = result.room.code;
         data.participantId = participantId;
         void socket.join(result.room.code);
+        notifyMutated();
 
-        io.to(result.room.code).emit('room:state', result.room);
         const activeCountdown = result.rejoined
           ? rooms.getActiveCountdown(result.room.code)
           : null;
-        if (activeCountdown) {
-          socket.emit('session:countdown-start', activeCountdown);
-        }
         respond(ack, {
           ok: true,
           room: result.room,
@@ -328,6 +343,10 @@ export function attachSocketHandlers(
           rejoined: result.rejoined,
           ...(activeCountdown ? { countdown: activeCountdown } : {}),
         });
+        io.to(result.room.code).emit('room:state', result.room);
+        if (activeCountdown) {
+          socket.emit('session:countdown-start', activeCountdown);
+        }
       }
     );
 
@@ -380,6 +399,7 @@ export function attachSocketHandlers(
           respond(ack, { ok: false, error: 'NOT_FOUND' });
           return;
         }
+        notifyMutated();
         io.to(member.code).emit('room:state', room);
         respond(ack, { ok: true, room });
       }
@@ -410,6 +430,7 @@ export function attachSocketHandlers(
           respond(ack, { ok: false, error: 'NOT_FOUND' });
           return;
         }
+        notifyMutated();
         io.to(member.code).emit('room:state', room);
         respond(ack, { ok: true, room });
       }
@@ -432,6 +453,7 @@ export function attachSocketHandlers(
           respond(ack, { ok: false, error: 'NOT_FOUND' });
           return;
         }
+        notifyMutated();
         io.to(member.code).emit('room:state', room);
         respond(ack, { ok: true, room });
       }
@@ -909,6 +931,7 @@ export function attachSocketHandlers(
       }
       const room = rooms.setConnected(roomCode, participantId, false);
       if (room) {
+        notifyMutated();
         io.to(roomCode).emit('room:state', room);
       }
     });

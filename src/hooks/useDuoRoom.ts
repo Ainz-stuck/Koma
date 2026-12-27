@@ -36,7 +36,8 @@ export interface UseDuoRoomReturn {
   createRoom: (
     name?: string,
     settings?: Partial<BoothSettings>,
-    city?: string
+    city?: string,
+    preferredCode?: string
   ) => Promise<RoomState | null>;
   joinRoom: (
     code: string,
@@ -67,8 +68,16 @@ export interface UseDuoRoomReturn {
 }
 
 const PARTICIPANT_STORAGE_PREFIX = 'koma:participant:';
+const HOST_ROOM_STORAGE_PREFIX = 'koma:host-room:';
+const HOST_ROOM_TTL_MS = 30 * 60 * 1000;
 const MAX_REACTIONS = 24;
 const MAX_MESSAGES = 100;
+
+interface StoredHostRoom {
+  participantId: string;
+  settings?: Partial<BoothSettings>;
+  createdAt: number;
+}
 
 function readStoredParticipantId(code: string): string | undefined {
   if (typeof window === 'undefined') return undefined;
@@ -93,6 +102,77 @@ function writeStoredParticipantId(code: string, participantId: string): void {
   } catch {
     // Ignore storage errors in restricted contexts
   }
+}
+
+function readStoredHostRoom(code: string): StoredHostRoom | null {
+  if (typeof window === 'undefined') return null;
+  const key = `${HOST_ROOM_STORAGE_PREFIX}${code.trim().toUpperCase()}`;
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<StoredHostRoom> | null;
+    if (
+      !parsed ||
+      typeof parsed.participantId !== 'string' ||
+      parsed.participantId.trim().length === 0 ||
+      typeof parsed.createdAt !== 'number' ||
+      Date.now() - parsed.createdAt > HOST_ROOM_TTL_MS
+    ) {
+      window.localStorage.removeItem(key);
+      return null;
+    }
+    return {
+      participantId: parsed.participantId,
+      settings: parsed.settings,
+      createdAt: parsed.createdAt,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredHostRoom(code: string, record: StoredHostRoom): void {
+  if (typeof window === 'undefined') return;
+  const normalized = code.trim().toUpperCase();
+  const key = `${HOST_ROOM_STORAGE_PREFIX}${normalized}`;
+  try {
+    // Prune expired host recovery tokens so localStorage stays lean.
+    const now = Date.now();
+    for (let i = window.localStorage.length - 1; i >= 0; i--) {
+      const k = window.localStorage.key(i);
+      if (!k || !k.startsWith(HOST_ROOM_STORAGE_PREFIX) || k === key) continue;
+      try {
+        const parsed = JSON.parse(
+          window.localStorage.getItem(k) ?? ''
+        ) as Partial<StoredHostRoom> | null;
+        if (
+          !parsed ||
+          typeof parsed.createdAt !== 'number' ||
+          now - parsed.createdAt > HOST_ROOM_TTL_MS
+        ) {
+          window.localStorage.removeItem(k);
+        }
+      } catch {
+        window.localStorage.removeItem(k);
+      }
+    }
+    window.localStorage.setItem(key, JSON.stringify(record));
+  } catch {
+    // Ignore storage quota or private-mode errors
+  }
+}
+
+function updateStoredHostRoomSettings(
+  code: string,
+  partial: Partial<BoothSettings>
+): void {
+  const existing = readStoredHostRoom(code);
+  if (!existing) return;
+  writeStoredHostRoom(code, {
+    ...existing,
+    settings: { ...existing.settings, ...partial },
+    createdAt: Date.now(),
+  });
 }
 
 function buildIceServers(): RTCIceServer[] {
@@ -149,6 +229,7 @@ export function useDuoRoom(): UseDuoRoomReturn {
   const activeCodeRef = useRef<string | null>(null);
   const activeNameRef = useRef<string | undefined>(undefined);
   const activeCityRef = useRef<string | undefined>(undefined);
+  const requestSeqRef = useRef(0);
 
   // WebRTC state refs (polite-peer pattern: seat === 1 is polite)
   const pcRef = useRef<RTCPeerConnection | null>(null);
@@ -440,8 +521,11 @@ export function useDuoRoom(): UseDuoRoomReturn {
       // Rejoin automatically after transient socket reconnect
       const rejoinCode = activeCodeRef.current;
       if (rejoinCode) {
+        const hostRecord = readStoredHostRoom(rejoinCode);
         const storedId =
-          participantIdRef.current ?? readStoredParticipantId(rejoinCode);
+          participantIdRef.current ??
+          readStoredParticipantId(rejoinCode) ??
+          hostRecord?.participantId;
         socket.emit(
           'room:join',
           {
@@ -471,12 +555,58 @@ export function useDuoRoom(): UseDuoRoomReturn {
                 applyCountdownPlan(ack.countdown);
               }
               setError(null);
-            } else {
-              resetRoomTransientState();
-              setError(
-                'This Duo room expired or the studio restarted. Start a new room to continue.'
-              );
+              return;
             }
+            // If this browser originally hosted the room, silently reopen the same code.
+            if (ack?.error === 'NOT_FOUND' && hostRecord) {
+              socket.emit(
+                'room:create',
+                {
+                  participantId: hostRecord.participantId,
+                  name: activeNameRef.current,
+                  city: activeCityRef.current,
+                  settings: hostRecord.settings,
+                  preferredCode: rejoinCode,
+                },
+                (reopened: {
+                  ok?: boolean;
+                  room?: RoomState;
+                  participantId?: string;
+                }) => {
+                  if (
+                    socketRef.current !== socket ||
+                    activeCodeRef.current !== rejoinCode
+                  ) {
+                    return;
+                  }
+                  if (reopened?.ok && reopened.room && reopened.participantId) {
+                    activeCodeRef.current = reopened.room.code;
+                    writeStoredParticipantId(
+                      reopened.room.code,
+                      reopened.participantId
+                    );
+                    writeStoredHostRoom(reopened.room.code, {
+                      participantId: reopened.participantId,
+                      settings: reopened.room.settings,
+                      createdAt: Date.now(),
+                    });
+                    setParticipantId(reopened.participantId);
+                    setRoom(reopened.room);
+                    setError(null);
+                    return;
+                  }
+                  resetRoomTransientState();
+                  setError(
+                    'This Duo room expired or the studio restarted. Start a new room to continue.'
+                  );
+                }
+              );
+              return;
+            }
+            resetRoomTransientState();
+            setError(
+              'This Duo room expired or the studio restarted. Start a new room to continue.'
+            );
           }
         );
       }
@@ -676,13 +806,17 @@ export function useDuoRoom(): UseDuoRoomReturn {
     async (
       name?: string,
       settings?: Partial<BoothSettings>,
-      city?: string
+      city?: string,
+      preferredCode?: string
     ): Promise<RoomState | null> => {
       const socket = socketRef.current;
       if (!socket) return null;
 
+      const reqSeq = ++requestSeqRef.current;
       const ok = await waitForSocketConnect(socket);
-      if (socketRef.current !== socket) return null;
+      if (socketRef.current !== socket || requestSeqRef.current !== reqSeq) {
+        return null;
+      }
       if (!ok) {
         setError('Unable to reach Koma studio server.');
         return null;
@@ -695,7 +829,12 @@ export function useDuoRoom(): UseDuoRoomReturn {
       return new Promise((resolve) => {
         socket.emit(
           'room:create',
-          { name, city, settings },
+          {
+            name,
+            city,
+            settings,
+            ...(preferredCode ? { preferredCode } : {}),
+          },
           (ack: {
             ok?: boolean;
             room?: RoomState;
@@ -703,13 +842,22 @@ export function useDuoRoom(): UseDuoRoomReturn {
             countdown?: CountdownPlan;
             error?: string;
           }) => {
-            if (socketRef.current !== socket) {
+            if (
+              socketRef.current !== socket ||
+              requestSeqRef.current !== reqSeq
+            ) {
               resolve(null);
               return;
             }
             if (ack?.ok && ack.room && ack.participantId) {
               activeCodeRef.current = ack.room.code;
+              participantIdRef.current = ack.participantId;
               writeStoredParticipantId(ack.room.code, ack.participantId);
+              writeStoredHostRoom(ack.room.code, {
+                participantId: ack.participantId,
+                settings: ack.room.settings,
+                createdAt: Date.now(),
+              });
               setParticipantId(ack.participantId);
               setRoom(ack.room);
               if (ack.countdown) {
@@ -738,15 +886,20 @@ export function useDuoRoom(): UseDuoRoomReturn {
       const socket = socketRef.current;
       if (!socket) return null;
 
+      const reqSeq = ++requestSeqRef.current;
       const normalized = code.trim().toUpperCase();
       const ok = await waitForSocketConnect(socket);
-      if (socketRef.current !== socket) return null;
+      if (socketRef.current !== socket || requestSeqRef.current !== reqSeq) {
+        return null;
+      }
       if (!ok) {
         setError('Unable to reach Koma studio server.');
         return null;
       }
 
-      const storedParticipantId = readStoredParticipantId(normalized);
+      const hostRecord = readStoredHostRoom(normalized);
+      const storedParticipantId =
+        readStoredParticipantId(normalized) ?? hostRecord?.participantId;
       activeNameRef.current = name;
       activeCityRef.current = city;
       if (activeCodeRef.current && activeCodeRef.current !== normalized) {
@@ -764,12 +917,16 @@ export function useDuoRoom(): UseDuoRoomReturn {
             countdown?: CountdownPlan;
             error?: string;
           }) => {
-            if (socketRef.current !== socket) {
+            if (
+              socketRef.current !== socket ||
+              requestSeqRef.current !== reqSeq
+            ) {
               resolve(null);
               return;
             }
             if (ack?.ok && ack.room && ack.participantId) {
               activeCodeRef.current = ack.room.code;
+              participantIdRef.current = ack.participantId;
               writeStoredParticipantId(ack.room.code, ack.participantId);
               setParticipantId(ack.participantId);
               setRoom(ack.room);
@@ -779,18 +936,69 @@ export function useDuoRoom(): UseDuoRoomReturn {
               setError(null);
               void syncClock(socket);
               resolve(ack.room);
-            } else {
-              const message =
-                ack?.error === 'NOT_FOUND'
-                  ? 'Room not found. Double-check the 5-letter code.'
-                  : ack?.error === 'ROOM_FULL'
-                    ? 'This Duo room already has two people inside.'
-                    : ack?.error === 'INVALID_CODE'
-                      ? 'Please enter a valid 5-letter room code.'
-                      : 'Failed to join room.';
-              setError(message);
-              resolve(null);
+              return;
             }
+
+            // If this browser created this room recently, silently reopen the exact same 5-letter code.
+            if (ack?.error === 'NOT_FOUND' && hostRecord) {
+              socket.emit(
+                'room:create',
+                {
+                  participantId: hostRecord.participantId,
+                  name,
+                  city,
+                  settings: hostRecord.settings,
+                  preferredCode: normalized,
+                },
+                (reopened: {
+                  ok?: boolean;
+                  room?: RoomState;
+                  participantId?: string;
+                  error?: string;
+                }) => {
+                  if (
+                    socketRef.current !== socket ||
+                    requestSeqRef.current !== reqSeq
+                  ) {
+                    resolve(null);
+                    return;
+                  }
+                  if (reopened?.ok && reopened.room && reopened.participantId) {
+                    activeCodeRef.current = reopened.room.code;
+                    participantIdRef.current = reopened.participantId;
+                    writeStoredParticipantId(
+                      reopened.room.code,
+                      reopened.participantId
+                    );
+                    writeStoredHostRoom(reopened.room.code, {
+                      participantId: reopened.participantId,
+                      settings: reopened.room.settings,
+                      createdAt: Date.now(),
+                    });
+                    setParticipantId(reopened.participantId);
+                    setRoom(reopened.room);
+                    setError(null);
+                    void syncClock(socket);
+                    resolve(reopened.room);
+                    return;
+                  }
+                  setError('Room not found. Double-check the 5-letter code.');
+                  resolve(null);
+                }
+              );
+              return;
+            }
+
+            const message =
+              ack?.error === 'NOT_FOUND'
+                ? 'Room not found. Double-check the 5-letter code.'
+                : ack?.error === 'ROOM_FULL'
+                  ? 'This Duo room already has two people inside.'
+                  : ack?.error === 'INVALID_CODE'
+                    ? 'Please enter a valid 5-letter room code.'
+                    : 'Failed to join room.';
+            setError(message);
+            resolve(null);
           }
         );
       });
@@ -825,6 +1033,7 @@ export function useDuoRoom(): UseDuoRoomReturn {
     const socket = socketRef.current;
     const code = activeCodeRef.current;
     if (!socket || !code) return;
+    updateStoredHostRoomSettings(code, settings);
     socket.emit('room:update-settings', { code, settings });
   }, []);
 

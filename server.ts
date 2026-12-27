@@ -3,6 +3,10 @@ import next from 'next';
 import { Server as SocketIOServer } from 'socket.io';
 import { RoomManager } from './src/server/roomManager';
 import {
+  createRoomSnapshotSaver,
+  loadRoomSnapshots,
+} from './src/server/roomPersistence';
+import {
   attachSocketHandlers,
   getSocketClientIp,
   isNewSocketSessionRequest,
@@ -27,6 +31,8 @@ async function main(): Promise<void> {
   const upgradeHandler = app.getUpgradeHandler();
 
   const roomManager = new RoomManager();
+  const snapshotSaver = createRoomSnapshotSaver(roomManager);
+  await loadRoomSnapshots(roomManager).catch(() => 0);
   let shuttingDown = false;
 
   const httpServer = createServer((req, res) => {
@@ -109,11 +115,16 @@ async function main(): Promise<void> {
     });
   });
 
-  const socketHandlers = attachSocketHandlers(io, roomManager);
+  const socketHandlers = attachSocketHandlers(io, roomManager, {
+    onRoomsMutated: () => snapshotSaver.schedule(),
+  });
 
   const roomSweepTimer = setInterval(() => {
-    roomManager.cleanupStaleRooms();
-    roomManager.cleanupDisconnectedRooms();
+    const stale = roomManager.cleanupStaleRooms();
+    const disconnected = roomManager.cleanupDisconnectedRooms();
+    if (stale.length > 0 || disconnected.length > 0) {
+      snapshotSaver.schedule();
+    }
   }, ROOM_SWEEP_INTERVAL_MS);
   roomSweepTimer.unref();
 
@@ -141,12 +152,17 @@ async function main(): Promise<void> {
     forceTimer.unref();
 
     const finish = () => {
-      void app
-        .close()
+      void snapshotSaver
+        .flush()
         .catch(() => {})
         .finally(() => {
-          clearTimeout(forceTimer);
-          process.exit(0);
+          void app
+            .close()
+            .catch(() => {})
+            .finally(() => {
+              clearTimeout(forceTimer);
+              process.exit(0);
+            });
         });
     };
 

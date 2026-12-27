@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import { useParams, usePathname, useSearchParams } from 'next/navigation';
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -21,6 +21,7 @@ import {
 import dynamic from 'next/dynamic';
 import { BoothLobby } from '@/components/booth/BoothLobby';
 import { KomaEmblem } from '@/components/brand/KomaLogo';
+import { JoinRoomForm } from '@/components/home/JoinRoomForm';
 
 function DuoStageLoading({ label }: { label: string }) {
   return (
@@ -86,8 +87,8 @@ function parseStyleParam(raw: string | null): BoothStyleId | null {
 
 function DuoRoomInner() {
   const params = useParams<{ code: string }>();
+  const pathname = usePathname();
   const searchParams = useSearchParams();
-  const router = useRouter();
 
   const rawCode = Array.isArray(params?.code)
     ? params.code[0]
@@ -128,6 +129,8 @@ function DuoRoomInner() {
 
   const [initializingRoom, setInitializingRoom] = useState(true);
   const initKeyRef = useRef<string | null>(null);
+  const roomCodeRef = useRef<string | null>(null);
+  roomCodeRef.current = room?.code ?? null;
 
   // Local camera state (separate user-selected device from auto-detected active device to avoid double-start)
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
@@ -201,14 +204,18 @@ function DuoRoomInner() {
   // Local per-person AR Face Prop selection
   const [faceProp, setFaceProp] = useState<FacePropId>('none');
 
-  // Create or Join Duo Room on mount / code change once socket is connected
+  // Create or Join Duo Room on mount / code change once socket is connected.
+  // Keep room?.code out of deps so incoming room:state frames never cancel or re-fire createRoom().
   useEffect(() => {
     if (!rawCode) return;
     const normalized = rawCode.trim().toUpperCase();
     const isNew = normalized === 'NEW';
 
-    // Already in this room (e.g. right after router.replace('/room/XXXXX'))
-    if (!isNew && room?.code === normalized) {
+    // Already in a room (including after /room/new replaced URL in place and socket reconnected)
+    if (
+      (isNew && roomCodeRef.current) ||
+      (!isNew && roomCodeRef.current === normalized)
+    ) {
       setInitializingRoom(false);
       return;
     }
@@ -251,8 +258,10 @@ function DuoRoomInner() {
                 frameTheme: styleDef.frameTheme,
               });
             }
-            initKeyRef.current = `${created.code}:`;
-            router.replace(`/room/${created.code}`);
+            // Keep initKeyRef === key ('NEW:') so a later socket reconnect never spawns a duplicate room.
+            if (typeof window !== 'undefined') {
+              window.history.replaceState(null, '', `/room/${created.code}`);
+            }
           } else {
             initKeyRef.current = null;
           }
@@ -270,7 +279,12 @@ function DuoRoomInner() {
         .then((joined) => {
           completed = true;
           if (cancelled) return;
-          if (!joined) {
+          if (joined) {
+            initKeyRef.current = `${joined.code}:`;
+            if (joined.code !== normalized && typeof window !== 'undefined') {
+              window.history.replaceState(null, '', `/room/${joined.code}`);
+            }
+          } else {
             initKeyRef.current = null;
           }
           setInitializingRoom(false);
@@ -294,10 +308,8 @@ function DuoRoomInner() {
     connected,
     rawCode,
     styleParam,
-    room?.code,
     createRoom,
     joinRoom,
-    router,
     sendEditorPatch,
   ]);
 
@@ -476,13 +488,20 @@ function DuoRoomInner() {
 
   // Error / room not found / room full fallback
   if (!room) {
+    const pathMatch = pathname?.match(/^\/room\/([^/?#]+)/i);
+    const requestedCode = (pathMatch?.[1] ?? rawCode).trim().toUpperCase();
+    const isNotFound =
+      requestedCode.length > 0 &&
+      requestedCode !== 'NEW' &&
+      (!error || error.includes('Room not found'));
+
     return (
-      <div className="flex min-h-[100dvh] items-center justify-center px-4 pt-28 pb-16">
+      <div className="flex min-h-[100dvh] items-center justify-center px-4 pt-[calc(6rem+env(safe-area-inset-top))] pb-[max(2.5rem,env(safe-area-inset-bottom))]">
         <Reveal className="w-full max-w-md">
           <BezelCard
             variant="light"
             radius="2xl"
-            innerClassName="flex flex-col items-center gap-5 px-8 py-10 text-center"
+            innerClassName="flex flex-col items-center gap-5 px-6 py-8 text-center sm:px-8 sm:py-10"
           >
             <div className="flex h-13 w-13 items-center justify-center rounded-full border border-accent/25 bg-accent/12 text-accent-fg">
               <WarningCircle size={26} weight="light" />
@@ -493,9 +512,14 @@ function DuoRoomInner() {
                 Couldn’t enter Duo room
               </h1>
               <p className="text-sm leading-relaxed text-muted">
-                {error ||
-                  'This room code may have expired or already has two partners inside.'}
+                {isNotFound
+                  ? `Room ${requestedCode} wasn’t found. It may have expired after inactivity, been closed by the host, or have a typo.`
+                  : error ||
+                    'This room code may have expired or already has two partners inside.'}
               </p>
+            </div>
+            <div className="flex w-full justify-center pt-1">
+              <JoinRoomForm />
             </div>
             <div className="mt-1 flex flex-wrap items-center justify-center gap-2.5">
               <IslandLink

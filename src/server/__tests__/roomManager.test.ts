@@ -1,9 +1,13 @@
+import { promises as fs } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   buildAutoDateline,
   buildAutoStripTitle,
 } from '@/lib/profile';
 import {
+  DEFAULT_DISCONNECTED_GRACE_MS,
   ROOM_CODE_ALPHABET,
   ROOM_CODE_LENGTH,
   RoomManager,
@@ -12,6 +16,10 @@ import {
   normalizeRoomCode,
   sanitizeCity,
 } from '@/server/roomManager';
+import {
+  createRoomSnapshotSaver,
+  loadRoomSnapshots,
+} from '@/server/roomPersistence';
 import {
   applyEditorPatch,
   createDefaultEditorState,
@@ -852,5 +860,65 @@ describe('RoomManager', () => {
       customFrameColor: evilUrl,
     });
     expect(reduced.customFrameColor).toBeUndefined();
+  });
+
+  it('keeps disconnected rooms for 15 minutes, supports safe preferredCode reuse, and round-trips disk snapshots', async () => {
+    const clock = createClock(2_000_000);
+    const rm = new RoomManager({ now: clock.now });
+
+    // preferredCode creates exact code when free, refuses to overwrite active room, ignores invalid codes
+    const reopened = rm.createRoom(
+      'host-1',
+      'Mina',
+      { style: 'velvet', layout: 'strip-1x3' },
+      'Seoul',
+      'msf4l'
+    );
+    expect(reopened.code).toBe('MSF4L');
+
+    const collision = rm.createRoom('host-2', 'Joon', undefined, undefined, 'MSF4L');
+    expect(collision.code).not.toBe('MSF4L');
+    expect(rm.getRoom('MSF4L')?.participants[0].id).toBe('host-1');
+
+    const badPreferred = rm.createRoom('host-3', 'A', undefined, undefined, '01IO!');
+    expect(isValidRoomCode(badPreferred.code)).toBe(true);
+
+    // 15-minute default disconnect grace
+    expect(DEFAULT_DISCONNECTED_GRACE_MS).toBe(15 * 60 * 1000);
+    rm.setConnected('MSF4L', 'host-1', false);
+    clock.advance(10 * 60 * 1000);
+    expect(rm.cleanupDisconnectedRooms()).not.toContain('MSF4L');
+
+    // Persist lightweight snapshot to temp disk and restore into a fresh RoomManager
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'koma-rooms-test-'));
+    const snapPath = path.join(tmpDir, 'rooms-snapshot.json');
+    try {
+      const saver = createRoomSnapshotSaver(rm, { filePath: snapPath, debounceMs: 10 });
+      await saver.flush();
+
+      const restored = new RoomManager({ now: clock.now });
+      const count = await loadRoomSnapshots(restored, snapPath);
+      expect(count).toBe(3);
+      const r = restored.getRoom('MSF4L');
+      expect(r?.settings.style).toBe('velvet');
+      expect(r?.settings.layout).toBe('strip-1x3');
+      expect(r?.participants[0]).toMatchObject({
+        id: 'host-1',
+        name: 'Mina',
+        city: 'Seoul',
+        connected: false,
+        ready: false,
+      });
+
+      // After 15m total disconnect elapsed, disconnected sweep cleans up MSF4L
+      clock.advance(5 * 60 * 1000 + 1);
+      expect(rm.cleanupDisconnectedRooms()).toContain('MSF4L');
+
+      // Missing/corrupt snapshot file is ignored safely
+      await fs.writeFile(snapPath, '{not-json', 'utf8');
+      expect(await loadRoomSnapshots(new RoomManager({ now: clock.now }), snapPath)).toBe(0);
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
   });
 });

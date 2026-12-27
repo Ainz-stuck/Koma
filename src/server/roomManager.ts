@@ -98,6 +98,18 @@ const VALID_POSE_GUIDES = new Set<PoseGuideId>([
 
 export const DEFAULT_MAX_ROOMS = 500;
 export const DEFAULT_MAX_TOTAL_SHOT_BYTES = 200 * 1024 * 1024;
+export const DEFAULT_DISCONNECTED_GRACE_MS = 15 * 60 * 1000;
+
+export interface RecoverableRoomSnapshot {
+  code: string;
+  participants: Array<
+    Pick<Participant, 'id' | 'name' | 'city' | 'mirrored' | 'seat'>
+  >;
+  settings: BoothSettings;
+  editor: RoomState['editor'];
+  createdAt: number;
+  updatedAt: number;
+}
 
 export class RoomCapacityError extends Error {
   constructor() {
@@ -546,7 +558,8 @@ export class RoomManager {
     hostId: string,
     hostName?: string,
     settingsPatch?: Partial<BoothSettings>,
-    hostCity?: string
+    hostCity?: string,
+    preferredCode?: string
   ): RoomState {
     if (this.rooms.size >= this.maxRooms) {
       this.cleanupDisconnectedRooms();
@@ -555,7 +568,12 @@ export class RoomManager {
         throw new RoomCapacityError();
       }
     }
-    const code = this.allocateCode();
+    const normalizedPreferred =
+      typeof preferredCode === 'string' ? normalizeRoomCode(preferredCode) : '';
+    const code =
+      ROOM_CODE_RE.test(normalizedPreferred) && !this.rooms.has(normalizedPreferred)
+        ? normalizedPreferred
+        : this.allocateCode();
     const now = this.now();
     const settings = createDefaultBoothSettings(
       sanitizeBoothSettingsPatch(settingsPatch)
@@ -1174,7 +1192,7 @@ export class RoomManager {
     return removed;
   }
 
-  cleanupDisconnectedRooms(graceMs = 2 * 60 * 1000): string[] {
+  cleanupDisconnectedRooms(graceMs = DEFAULT_DISCONNECTED_GRACE_MS): string[] {
     const now = this.now();
     const removed: string[] = [];
     for (const [code, entry] of this.rooms.entries()) {
@@ -1185,5 +1203,140 @@ export class RoomManager {
       }
     }
     return removed;
+  }
+
+  /**
+   * Exports lightweight metadata-only room snapshots (excluding multi-MB captured shots
+   * and custom image stickers) so active rooms can survive single-node restarts.
+   */
+  exportRecoverableRooms(): RecoverableRoomSnapshot[] {
+    const out: RecoverableRoomSnapshot[] = [];
+    for (const { state } of this.rooms.values()) {
+      if (state.participants.length === 0) continue;
+      out.push({
+        code: state.code,
+        participants: state.participants.map((p) => ({
+          id: p.id,
+          name: p.name,
+          ...(p.city ? { city: p.city } : {}),
+          ...(p.mirrored !== undefined ? { mirrored: p.mirrored } : {}),
+          seat: p.seat,
+        })),
+        settings: { ...state.settings },
+        editor: {
+          ...state.editor,
+          stickers: state.editor.stickers.filter((s) => !s.customSrc),
+        },
+        createdAt: state.createdAt,
+        updatedAt: state.updatedAt,
+      });
+    }
+    return out;
+  }
+
+  /**
+   * Hydrates non-expired room snapshots on startup in lobby state with connected=false.
+   */
+  hydrateRecoverableRooms(
+    snapshots: unknown,
+    maxAgeMs = DEFAULT_DISCONNECTED_GRACE_MS
+  ): number {
+    if (!Array.isArray(snapshots)) return 0;
+    const now = this.now();
+    let hydrated = 0;
+
+    for (const raw of snapshots) {
+      if (this.rooms.size >= this.maxRooms) break;
+      if (!raw || typeof raw !== 'object') continue;
+      const snap = raw as Partial<RecoverableRoomSnapshot>;
+      if (typeof snap.code !== 'string') continue;
+
+      const code = normalizeRoomCode(snap.code);
+      if (!ROOM_CODE_RE.test(code) || this.rooms.has(code)) continue;
+
+      const updatedAt =
+        typeof snap.updatedAt === 'number' && Number.isFinite(snap.updatedAt)
+          ? snap.updatedAt
+          : 0;
+      if (updatedAt <= 0 || now - updatedAt > maxAgeMs) continue;
+
+      if (!Array.isArray(snap.participants) || snap.participants.length === 0) {
+        continue;
+      }
+
+      const participants: Participant[] = [];
+      const seenIds = new Set<string>();
+      const seenSeats = new Set<0 | 1>();
+      for (const rawP of snap.participants.slice(0, 2)) {
+        if (!rawP || typeof rawP !== 'object') continue;
+        const p = rawP as Partial<Participant>;
+        if (
+          typeof p.id !== 'string' ||
+          p.id.trim().length === 0 ||
+          p.id.length > 64 ||
+          seenIds.has(p.id)
+        ) {
+          continue;
+        }
+        const seat: 0 | 1 =
+          p.seat === 0 || p.seat === 1
+            ? !seenSeats.has(p.seat)
+              ? p.seat
+              : p.seat === 0
+                ? 1
+                : 0
+            : seenSeats.has(0)
+              ? 1
+              : 0;
+        seenIds.add(p.id);
+        seenSeats.add(seat);
+        const cleanedCity = sanitizeCity(p.city);
+        participants.push({
+          id: p.id.trim(),
+          name: sanitizeParticipantName(p.name, seat === 0 ? 'Host' : 'Guest'),
+          ...(cleanedCity ? { city: cleanedCity } : {}),
+          ...(typeof p.mirrored === 'boolean' ? { mirrored: p.mirrored } : {}),
+          seat,
+          ready: false,
+          connected: false,
+        });
+      }
+      if (participants.length === 0) continue;
+
+      const settings = createDefaultBoothSettings(
+        sanitizeBoothSettingsPatch(snap.settings)
+      );
+      const editor =
+        snap.editor &&
+        isValidEditorPatch({ type: 'replace-state', state: snap.editor })
+          ? applyEditorPatch(createDefaultEditorState({ layout: settings.layout }), {
+              type: 'replace-state',
+              state: snap.editor,
+            })
+          : createDefaultEditorState({ layout: settings.layout });
+
+      const createdAt =
+        typeof snap.createdAt === 'number' && Number.isFinite(snap.createdAt)
+          ? snap.createdAt
+          : updatedAt;
+
+      this.rooms.set(code, {
+        state: {
+          code,
+          phase: 'lobby',
+          participants,
+          settings,
+          shots: [],
+          selectedIndices: [],
+          editor: { ...editor, layout: settings.layout },
+          createdAt,
+          updatedAt,
+        },
+        session: null,
+      });
+      hydrated += 1;
+    }
+
+    return hydrated;
   }
 }
