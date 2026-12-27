@@ -108,7 +108,7 @@ export function ShareViewerClient({
 
   if (!share) {
     return (
-      <div className="mx-auto flex min-h-[75dvh] max-w-xl flex-col items-center justify-center px-4 pt-24 pb-[max(3rem,env(safe-area-inset-bottom))] text-center sm:pt-28 sm:pb-24">
+      <div className="mx-auto flex min-h-[75dvh] max-w-xl flex-col items-center justify-center px-4 pt-[calc(6rem+env(safe-area-inset-top))] pb-[max(3rem,env(safe-area-inset-bottom))] text-center sm:pt-[calc(7rem+env(safe-area-inset-top))] sm:pb-24">
         <BezelCard
           variant="cream"
           radius="2xl"
@@ -152,7 +152,7 @@ export function ShareViewerClient({
         : 'Solo Session';
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 pt-24 pb-[max(3rem,env(safe-area-inset-bottom))] sm:px-6 sm:pt-28 sm:pb-24">
+    <div className="mx-auto w-full max-w-5xl px-4 pt-[calc(6rem+env(safe-area-inset-top))] pb-[max(3rem,env(safe-area-inset-bottom))] sm:px-6 sm:pt-[calc(7rem+env(safe-area-inset-top))] sm:pb-24">
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
         {statusMessage}
       </div>

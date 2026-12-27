@@ -119,7 +119,7 @@ export default function GalleryPage() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 pt-24 pb-[max(3rem,env(safe-area-inset-bottom))] sm:px-6 sm:pt-28 sm:pb-24">
+    <div className="mx-auto w-full max-w-6xl px-4 pt-[calc(6rem+env(safe-area-inset-top))] pb-[max(3rem,env(safe-area-inset-bottom))] sm:px-6 sm:pt-[calc(7rem+env(safe-area-inset-top))] sm:pb-24">
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
         {statusMessage}
       </div>

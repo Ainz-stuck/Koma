@@ -3,7 +3,7 @@ import { BezelCard, Eyebrow, IslandLink } from '@/components/ui/StudioPrimitives
 
 export default function NotFound() {
   return (
-    <div className="flex min-h-[100dvh] items-center justify-center px-4 pt-28 pb-16">
+    <div className="flex min-h-[100dvh] items-center justify-center px-4 pt-[calc(6rem+env(safe-area-inset-top))] pb-[max(2.5rem,env(safe-area-inset-bottom))]">
       <BezelCard
         variant="light"
         radius="2xl"

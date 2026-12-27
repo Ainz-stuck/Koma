@@ -273,7 +273,7 @@ function UploadStage({
   };
 
   return (
-    <div className="min-h-[100dvh] bg-darkroom px-4 pt-20 pb-[max(2.5rem,env(safe-area-inset-bottom))] text-[#F5F5F7] sm:px-6 sm:pt-24 sm:pb-16">
+    <div className="min-h-[100dvh] bg-darkroom px-4 pt-[calc(5rem+env(safe-area-inset-top))] pb-[max(2.5rem,env(safe-area-inset-bottom))] text-[#F5F5F7] sm:px-6 sm:pt-[calc(6rem+env(safe-area-inset-top))] sm:pb-16">
       <div className="mx-auto max-w-4xl">
         <Reveal>
           <div className="flex flex-wrap items-end justify-between gap-4">
@@ -550,6 +550,20 @@ function CameraCaptureStage({
   const [chatOpen, setChatOpen] = useState(false);
   const [chatInput, setChatInput] = useState('');
   const [seenMsgCount, setSeenMsgCount] = useState(messages.length);
+  const chatTriggerRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!chatOpen) return;
+    const onKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setChatOpen(false);
+        chatTriggerRef.current?.focus({ preventScroll: true });
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [chatOpen]);
 
   // Track played reaction chimes
   const seenReactionsRef = useRef<Set<string>>(new Set());
@@ -960,7 +974,7 @@ function CameraCaptureStage({
         : '';
 
   return (
-    <div className="relative flex min-h-[100dvh] flex-col justify-between overflow-hidden bg-darkroom pt-20 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-[#F5F5F7] sm:pt-24 sm:pb-10">
+    <div className="relative flex min-h-[100dvh] flex-col justify-between overflow-hidden bg-darkroom pt-[calc(5rem+env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] text-[#F5F5F7] sm:pt-[calc(6rem+env(safe-area-inset-top))] sm:pb-10">
       {/* Screen-reader live regions for countdown, shutter, pose prompts & Duo chat */}
       <div className="sr-only" role="status" aria-live="assertive" aria-atomic="true">
         {assertiveAnnouncement}
@@ -1262,6 +1276,7 @@ function CameraCaptureStage({
               </div>
 
               <button
+                ref={chatTriggerRef}
                 type="button"
                 onClick={() => setChatOpen((prev) => !prev)}
                 aria-expanded={chatOpen}

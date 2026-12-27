@@ -303,6 +303,16 @@ export function BoothLobby({
     prevPartnerReadyRef.current = isReady;
   }, [mode, partner?.connected, partner?.ready, partner?.name]);
 
+  // Lock background scroll while full-screen QR modal sheet is open
+  useEffect(() => {
+    if (!qrOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [qrOpen]);
+
   // Generate QR code lazily when popover opens
   useEffect(() => {
     if (!qrOpen || !inviteUrl) return;
@@ -502,7 +512,7 @@ export function BoothLobby({
     mode === 'duo' && Boolean(me?.ready) && Boolean(partner?.ready);
 
   return (
-    <div className="mx-auto min-h-[100dvh] max-w-6xl px-3.5 pt-20 pb-[max(2.5rem,env(safe-area-inset-bottom))] sm:px-6 sm:pt-24 sm:pb-16">
+    <div className="mx-auto min-h-[100dvh] max-w-6xl px-3.5 pt-[calc(5rem+env(safe-area-inset-top))] pb-[max(2.5rem,env(safe-area-inset-bottom))] sm:px-6 sm:pt-[calc(6rem+env(safe-area-inset-top))] sm:pb-16">
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
         {liveStatus}
       </div>
@@ -709,14 +719,22 @@ export function BoothLobby({
               </div>
 
               {/* Top overlay pill showing active style & filter */}
-              <div className="pointer-events-none absolute top-3.5 left-3.5 flex items-center gap-2 rounded-full border border-white/12 bg-darkroom/90 px-3 py-1 font-mono text-[10px] tracking-[0.16em] text-[#F5F5F7] uppercase">
+              <div
+                className={`pointer-events-none absolute top-3.5 left-3.5 flex items-center gap-1.5 rounded-full border border-white/12 bg-darkroom/90 px-2.5 py-1 font-mono text-[10px] tracking-[0.12em] text-[#F5F5F7] uppercase sm:gap-2 sm:px-3 sm:tracking-[0.16em] ${
+                  settings.poseGuide !== 'none'
+                    ? 'max-w-[46%] sm:max-w-[52%]'
+                    : 'max-w-[calc(100%-1.75rem)]'
+                }`}
+              >
                 <span
-                  className="h-2 w-2 rounded-full"
+                  className="h-2 w-2 shrink-0 rounded-full"
                   style={{ backgroundColor: styleDef.accent }}
                 />
-                <span>{styleDef.name}</span>
-                <span className="text-[#F5F5F7]/40">·</span>
-                <span className="text-[#F5F5F7]/80">{filterDef.name}</span>
+                <span className="min-w-0 truncate">{styleDef.name}</span>
+                <span className="hidden text-[#F5F5F7]/40 sm:inline">·</span>
+                <span className="hidden shrink-0 text-[#F5F5F7]/80 sm:inline">
+                  {filterDef.name}
+                </span>
               </div>
             </div>
 

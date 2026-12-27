@@ -80,7 +80,7 @@ export function KomaEmblem({
 }
 
 export interface KomaLogoProps {
-  variant?: 'compact' | 'full' | 'emblem';
+  variant?: 'compact' | 'full';
   tone?: 'auto' | 'dark' | 'light';
   size?: 'sm' | 'md';
   className?: string;
@@ -105,11 +105,6 @@ export function KomaLogo({
       : tone === 'light'
         ? 'text-[#B81D38]'
         : 'text-[#B81D38] dark:text-[#FF5C97]';
-
-  if (variant === 'emblem') {
-    const px = size === 'sm' ? 28 : 36;
-    return <KomaEmblem size={px} tone={tone} className={className} />;
-  }
 
   if (variant === 'full') {
     const emblemPx = size === 'sm' ? 38 : 46;

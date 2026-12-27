@@ -230,20 +230,14 @@ export function IslandLink({
 export interface EyebrowProps {
   children: ReactNode;
   tone?: 'light' | 'dark';
-  /** Accepted for compatibility; decorative dots are off by default. Use `live` for semantic live status. */
-  dot?: boolean;
-  live?: boolean;
   className?: string;
 }
 
 export function Eyebrow({
   children,
   tone = 'light',
-  dot: _dot = false,
-  live = false,
   className,
 }: EyebrowProps) {
-  void _dot;
   return (
     <span
       className={cx(
@@ -254,12 +248,6 @@ export function Eyebrow({
         className
       )}
     >
-      {live ? (
-        <span
-          className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent"
-          aria-hidden="true"
-        />
-      ) : null}
       <span>{children}</span>
     </span>
   );

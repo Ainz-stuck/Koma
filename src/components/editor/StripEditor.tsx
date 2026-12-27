@@ -628,10 +628,17 @@ export function StripEditor({
   );
 
   const stageAspect = spec.width / spec.height;
+  const stageAspectCss = Number(stageAspect.toFixed(6));
   const isWideLayout = stageAspect >= 0.85;
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 px-3.5 pt-20 pb-[max(2.5rem,env(safe-area-inset-bottom))] sm:gap-6 sm:px-6 sm:pt-24 sm:pb-14">
+    <div
+      className={`mx-auto flex w-full max-w-7xl flex-col gap-4 px-3.5 pb-[max(2.5rem,env(safe-area-inset-bottom))] sm:gap-6 sm:px-6 sm:pb-14 ${
+        mode === 'duo'
+          ? 'pt-4 sm:pt-5'
+          : 'pt-[calc(5rem+env(safe-area-inset-top))] sm:pt-[calc(6rem+env(safe-area-inset-top))]'
+      }`}
+    >
       {/* Top Studio Toolbar */}
       <Reveal>
         <BezelCard
@@ -740,10 +747,10 @@ export function StripEditor({
         </div>
       )}
       <div className="grid grid-cols-1 items-start gap-5 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_404px]">
-        {/* Left/Center Live Strip Stage (sticky compact preview on mobile/tablet) */}
+        {/* Left/Center Live Strip Stage (sticky compact preview on tall mobile/tablet viewports) */}
         <Reveal
           delayMs={60}
-          className="sticky top-[max(4.5rem,calc(env(safe-area-inset-top)+3.75rem))] z-20 lg:static lg:z-auto"
+          className="[@media(min-height:560px)]:sticky [@media(min-height:560px)]:top-[max(4.5rem,calc(env(safe-area-inset-top)+3.75rem))] [@media(min-height:560px)]:z-20 lg:static lg:z-auto"
         >
           <BezelCard
             as="section"
@@ -847,15 +854,18 @@ export function StripEditor({
               onPointerLeave={(e) => emitLocalCursor(e.clientX, e.clientY, false)}
               style={{
                 aspectRatio: `${spec.width} / ${spec.height}`,
+                maxWidth: isWideLayout
+                  ? `min(100%, 520px, calc(var(--stage-h) * ${stageAspectCss}))`
+                  : `min(100%, calc(var(--stage-h) * ${stageAspectCss}))`,
               }}
-              className={`relative select-none rounded-md border border-line-strong shadow-[0_28px_64px_-24px_rgba(0,0,0,0.22),0_8px_20px_-10px_rgba(0,0,0,0.10)] dark:shadow-[0_28px_64px_-20px_rgba(0,0,0,0.65)] ${
+              className={`relative h-auto w-full select-none rounded-md border border-line-strong shadow-[0_28px_64px_-24px_rgba(0,0,0,0.22),0_8px_20px_-10px_rgba(0,0,0,0.10)] dark:shadow-[0_28px_64px_-20px_rgba(0,0,0,0.65)] ${
                 isWideLayout
                   ? mobileStageExpanded
-                    ? 'h-[54dvh] max-h-[480px] w-auto max-w-full lg:h-auto lg:max-h-none lg:w-full lg:max-w-[520px]'
-                    : 'h-[34dvh] max-h-[290px] w-auto max-w-full sm:h-[38dvh] sm:max-h-[340px] lg:h-auto lg:max-h-none lg:w-full lg:max-w-[520px]'
+                    ? '[--stage-h:min(54dvh,480px)] lg:[--stage-h:520px]'
+                    : '[--stage-h:min(34dvh,290px)] sm:[--stage-h:min(38dvh,340px)] lg:[--stage-h:520px]'
                   : mobileStageExpanded
-                    ? 'h-[58dvh] max-h-[540px] w-auto max-w-full lg:h-[66dvh] lg:max-h-[680px]'
-                    : 'h-[36dvh] max-h-[320px] w-auto max-w-full sm:h-[40dvh] sm:max-h-[370px] lg:h-[66dvh] lg:max-h-[680px]'
+                    ? '[--stage-h:min(58dvh,540px)] lg:[--stage-h:min(66dvh,680px)]'
+                    : '[--stage-h:min(36dvh,320px)] sm:[--stage-h:min(40dvh,370px)] lg:[--stage-h:min(66dvh,680px)]'
               } ${
                 activeTab === 'doodle'
                   ? 'cursor-crosshair touch-none'

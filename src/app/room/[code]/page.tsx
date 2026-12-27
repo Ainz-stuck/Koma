@@ -608,7 +608,7 @@ function DuoRoomInner() {
       ) : (
         <>
           {/* Compact centered Duo co-editing status bar */}
-          <div className="relative z-10 -mb-14 px-4 pt-20 sm:-mb-16 sm:px-6 sm:pt-24">
+          <div className="relative z-10 px-4 pt-[calc(5rem+env(safe-area-inset-top))] sm:px-6 sm:pt-[calc(6rem+env(safe-area-inset-top))]">
             <div className="mx-auto flex max-w-6xl justify-center">
               <BezelCard
                 variant="cream"

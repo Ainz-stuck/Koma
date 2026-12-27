@@ -151,7 +151,7 @@ export function Navbar() {
 
   return (
     <>
-      <header className="fixed top-[max(0.75rem,env(safe-area-inset-top))] left-1/2 z-40 w-max max-w-[calc(100vw-1rem)] -translate-x-1/2 sm:top-4 sm:max-w-[calc(100vw-1.5rem)]">
+      <header className="fixed top-[max(0.75rem,env(safe-area-inset-top))] left-1/2 z-40 w-max max-w-[calc(100vw-1rem)] -translate-x-1/2 sm:top-[max(1rem,env(safe-area-inset-top))] sm:max-w-[calc(100vw-1.5rem)]">
         <div
           className={`flex h-12 items-center gap-1 rounded-full border px-1.5 transition-[background-color,border-color,box-shadow,color] duration-300 ease-spring ${
             menuOpen
@@ -342,7 +342,7 @@ export function Navbar() {
         }`}
       >
         <div
-          className="mx-auto my-auto w-full max-w-3xl pt-20 pb-[max(2rem,env(safe-area-inset-bottom))]"
+          className="mx-auto my-auto w-full max-w-3xl pt-[calc(5rem+env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]"
           onClick={(e) => e.stopPropagation()}
         >
           <div className="mb-8 flex items-center justify-between gap-4">

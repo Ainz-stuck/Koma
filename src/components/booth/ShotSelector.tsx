@@ -48,7 +48,7 @@ export function ShotSelector({
   };
 
   return (
-    <div className="min-h-[100dvh] bg-darkroom px-3.5 pt-20 pb-[max(2.5rem,env(safe-area-inset-bottom))] text-[#F5F5F7] sm:px-6 sm:pt-24 sm:pb-16">
+    <div className="min-h-[100dvh] bg-darkroom px-3.5 pt-[calc(5rem+env(safe-area-inset-top))] pb-[max(2.5rem,env(safe-area-inset-bottom))] text-[#F5F5F7] sm:px-6 sm:pt-[calc(6rem+env(safe-area-inset-top))] sm:pb-16">
       <div className="mx-auto max-w-5xl">
         {/* Lightbox Header */}
         <Reveal>
