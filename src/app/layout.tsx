@@ -25,9 +25,12 @@ const caveat = Caveat({
 const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('koma:theme');var d=t==='dark'||(t!=='light'&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.classList.toggle('dark',d);}catch(e){}})();`;
 
 export const metadata: Metadata = {
-  title: 'Koma - Online Photobooth Studio',
+  title: 'Koma · Same Photo Strip, Anywhere',
   description:
-    'Solo & real-time Duo online photobooth studio with synchronized split-screen capture, virtual scenes, collaborative strip editing, and instant prints.',
+    'Same photo strip, anywhere. Solo & real-time Duo online photobooth studio with synchronized split-screen capture, AR face props, collaborative strip editing, and instant 300 DPI prints.',
+  twitter: {
+    card: 'summary_large_image',
+  },
 };
 
 export const viewport: Viewport = {

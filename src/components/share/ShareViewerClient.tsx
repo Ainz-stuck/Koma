@@ -12,6 +12,7 @@ import {
 } from '@phosphor-icons/react';
 import type { ShareMetaResponse } from '@/lib/shareStore';
 import { playPhotoDrop } from '@/lib/sound';
+import { KomaEmblem, KomaLogo } from '@/components/brand/KomaLogo';
 import {
   BezelCard,
   Eyebrow,
@@ -105,6 +106,7 @@ export function ShareViewerClient({
           className="w-full"
           innerClassName="flex flex-col items-center px-6 py-16 sm:px-10"
         >
+          <KomaEmblem size={42} className="mb-4" />
           <Eyebrow>404 · Film Missing</Eyebrow>
           <h1 className="mt-5 font-display text-3xl font-semibold tracking-[-0.02em] text-ink sm:text-4xl">
             This photo strip could not be found
@@ -316,8 +318,11 @@ export function ShareViewerClient({
 
           <Reveal delayMs={160}>
             <BezelCard variant="dark" radius="2xl" innerClassName="p-6">
-              <Eyebrow tone="dark">Made with Koma</Eyebrow>
-              <h2 className="mt-3.5 font-display text-xl font-semibold tracking-[-0.02em] text-[#F5F5F7]">
+              <div className="flex items-center justify-between gap-3">
+                <KomaLogo variant="compact" size="sm" tone="dark" />
+                <Eyebrow tone="dark">Online Booth</Eyebrow>
+              </div>
+              <h2 className="mt-4 font-display text-xl font-semibold tracking-[-0.02em] text-[#F5F5F7]">
                 Shoot your own strip
               </h2>
               <p className="mt-1.5 text-xs leading-relaxed text-[#F5F5F7]/75">

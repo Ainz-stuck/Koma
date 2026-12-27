@@ -18,6 +18,7 @@ import {
 } from '@phosphor-icons/react';
 import dynamic from 'next/dynamic';
 import { BoothLobby } from '@/components/booth/BoothLobby';
+import { KomaEmblem } from '@/components/brand/KomaLogo';
 
 function StageLoading({ label }: { label: string }) {
   return (
@@ -614,10 +615,12 @@ export default function SoloPage() {
             className="w-full max-w-xs"
             innerClassName="flex flex-col items-center gap-3 px-6 py-8 text-center"
           >
+            <KomaEmblem size={36} />
             <CircleNotch
-              size={24}
+              size={20}
               weight="light"
               className="animate-spin text-accent-fg"
+              aria-hidden="true"
             />
             <span className="font-mono text-[11px] tracking-[0.2em] text-muted uppercase">
               Opening Studio…

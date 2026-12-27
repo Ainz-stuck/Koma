@@ -13,6 +13,7 @@ import {
   Sun,
   X,
 } from '@phosphor-icons/react';
+import { KomaLogo } from '@/components/brand/KomaLogo';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { isMuted, toggleMuted } from '@/lib/sound';
 
@@ -152,23 +153,14 @@ export function Navbar() {
           <Link
             href="/?home=1"
             onClick={() => setMenuOpen(false)}
-            className="group inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full py-1 pl-1.5 pr-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+            aria-label="Koma home"
+            className="group inline-flex shrink-0 items-center whitespace-nowrap rounded-full py-1 pl-1.5 pr-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
           >
-            <span
-              className={`relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-transform duration-300 ease-spring group-hover:scale-105 ${
-                menuOpen ? 'bg-[#F5F5F7] text-[#0E0E10]' : 'bg-ink text-canvas'
-              }`}
-            >
-              <span className="h-3.5 w-3.5 rounded-full border border-current/35" />
-              <span className="absolute h-1.5 w-1.5 rounded-full bg-accent" />
-            </span>
-            <span
-              className={`font-display text-base font-semibold tracking-tight transition-colors duration-200 ${
-                menuOpen ? 'text-[#F5F5F7]' : 'text-ink'
-              }`}
-            >
-              Koma
-            </span>
+            <KomaLogo
+              variant="compact"
+              size="md"
+              tone={menuOpen ? 'dark' : 'auto'}
+            />
           </Link>
 
           {/* Primary Pill Links (Desktop) */}

@@ -20,6 +20,7 @@ import {
 } from '@phosphor-icons/react';
 import dynamic from 'next/dynamic';
 import { BoothLobby } from '@/components/booth/BoothLobby';
+import { KomaEmblem } from '@/components/brand/KomaLogo';
 
 function DuoStageLoading({ label }: { label: string }) {
   return (
@@ -448,12 +449,8 @@ function DuoRoomInner() {
           className="w-full max-w-md"
           innerClassName="flex flex-col items-center gap-4 px-8 py-10 text-center"
         >
-          <div className="flex h-12 w-12 items-center justify-center rounded-full border border-line bg-subtle">
-            <CircleNotch
-              size={24}
-              weight="light"
-              className="animate-spin text-accent-fg"
-            />
+          <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-line bg-subtle">
+            <KomaEmblem size={36} />
           </div>
           <Eyebrow>Duo Booth Sync</Eyebrow>
           <p className="font-display text-2xl font-semibold tracking-tight text-ink">
@@ -690,10 +687,12 @@ export default function DuoRoomPage() {
             className="w-full max-w-xs"
             innerClassName="flex flex-col items-center gap-3 px-6 py-8 text-center"
           >
+            <KomaEmblem size={36} />
             <CircleNotch
-              size={24}
+              size={20}
               weight="light"
               className="animate-spin text-accent-fg"
+              aria-hidden="true"
             />
             <span className="font-mono text-[11px] tracking-[0.2em] text-muted uppercase">
               Connecting Booth…

@@ -6,6 +6,7 @@ import {
   UploadSimple,
   Users,
 } from '@phosphor-icons/react/dist/ssr';
+import { KomaLogo } from '@/components/brand/KomaLogo';
 import { IslandLink, Reveal } from '@/components/ui/StudioPrimitives';
 import { HeroStripShowcase } from '@/components/home/HeroStripShowcase';
 import { FeatureSpotlight } from '@/components/home/FeatureSpotlight';
@@ -275,10 +276,14 @@ export default function HomePage() {
       <RecentFilmRoll />
 
       <footer className="border-t border-line py-8">
-        <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
-          <span className="font-display text-sm font-semibold tracking-tight text-ink">
-            Koma Studio
-          </span>
+        <div className="flex flex-col items-start justify-between gap-5 sm:flex-row sm:items-center">
+          <Link
+            href="/?home=1"
+            aria-label="Koma home"
+            className="group inline-flex rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+          >
+            <KomaLogo variant="full" size="sm" />
+          </Link>
           <nav
             aria-label="Footer navigation"
             className="flex flex-wrap items-center gap-6 text-sm text-muted"
