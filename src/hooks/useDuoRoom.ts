@@ -1249,8 +1249,22 @@ export function useDuoRoom(): UseDuoRoomReturn {
     (stream: MediaStream | null) => {
       localStreamRef.current = stream;
       if (stream) {
-        for (const audioTrack of stream.getAudioTracks()) {
+        const streamAudioTracks = stream.getAudioTracks();
+        for (const audioTrack of streamAudioTracks) {
           audioTrack.enabled = micEnabledRef.current;
+        }
+        // Release lazily acquired mic track if the new stream already carries its own audio track
+        if (
+          streamAudioTracks.length > 0 &&
+          extraMicTrackRef.current &&
+          !streamAudioTracks.includes(extraMicTrackRef.current)
+        ) {
+          try {
+            extraMicTrackRef.current.stop();
+          } catch {
+            // ignore
+          }
+          extraMicTrackRef.current = null;
         }
       }
       if (pcRef.current && pcRef.current.signalingState !== 'closed') {

@@ -12,7 +12,7 @@
 
 ## Tech Stack
 
-- **App & UI**: Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS v4, `@phosphor-icons/react`
+- **App & UI**: Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, `@phosphor-icons/react`
 - **Realtime**: Unified Node HTTP + Next.js + Socket.io custom server (`server.ts`), WebRTC (`RTCPeerConnection`)
 - **Media & Storage**: HTML5 Canvas 2D renderer, `@mediapipe/tasks-vision`, `gifenc`, `qrcode`, IndexedDB (`idb`)
 

@@ -177,10 +177,15 @@ export function BoothLobby({
     return () => mq.removeEventListener?.('change', sync);
   }, []);
 
+  const selectableDevices = useMemo(
+    () => devices.filter((device) => device.deviceId.length > 0),
+    [devices]
+  );
+
   const showFlipCamera =
     Boolean(localStream) &&
     Boolean(onFlipCamera) &&
-    (devices.length > 1 || isCoarsePointer);
+    (selectableDevices.length > 1 || devices.length > 1 || isCoarsePointer);
 
   const closeQr = useCallback(() => setQrOpen(false), []);
   useFocusTrap(qrPopoverRef, qrOpen, {
@@ -816,7 +821,7 @@ export function BoothLobby({
                   </button>
                 )}
 
-                {devices.length > 0 && (
+                {selectableDevices.length > 0 && (
                   <select
                     aria-label="Select camera"
                     value={selectedDeviceId || ''}
@@ -824,7 +829,7 @@ export function BoothLobby({
                     onChange={(e) => onSelectDevice(e.target.value)}
                     className="max-w-[155px] truncate rounded-full border border-white/15 bg-white/[0.08] px-3 py-1.5 text-xs text-[#F5F5F7] transition-colors duration-300 ease-spring focus:border-[#F25C4B] focus:outline-none disabled:cursor-wait disabled:opacity-60 sm:max-w-[210px] sm:px-3.5"
                   >
-                    {devices.map((device, idx) => (
+                    {selectableDevices.map((device, idx) => (
                       <option
                         key={device.deviceId}
                         value={device.deviceId}
@@ -923,7 +928,11 @@ export function BoothLobby({
               <IslandButton
                 variant={me?.ready ? 'ink' : 'coral'}
                 size="lg"
-                disabled={!connected || (!me?.ready && !localStream)}
+                disabled={
+                  !connected ||
+                  switchingCamera ||
+                  (!me?.ready && !localStream)
+                }
                 onClick={() => {
                   unlockAudio();
                   onToggleReady?.(!me?.ready);
@@ -965,7 +974,7 @@ export function BoothLobby({
                 <IslandButton
                   variant="coral"
                   size="lg"
-                  disabled={!localStream}
+                  disabled={!localStream || switchingCamera}
                   onClick={() => {
                     unlockAudio();
                     onStartSolo?.();

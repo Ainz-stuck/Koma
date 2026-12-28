@@ -5,6 +5,7 @@ import {
   pickDeviceForFacing,
   startCameraStream,
   stopVideoTracks,
+  switchBoothCameraStream,
 } from '../camera';
 
 function makeDevice(deviceId: string, label: string): MediaDeviceInfo {
@@ -19,16 +20,78 @@ function makeDevice(deviceId: string, label: string): MediaDeviceInfo {
   } as MediaDeviceInfo;
 }
 
-describe('camera constraint & facing helpers', () => {
+function makeFakeTrack(opts: {
+  kind: 'video' | 'audio';
+  id?: string;
+  deviceId?: string;
+  facingMode?: string;
+  label?: string;
+  readyState?: MediaStreamTrackState;
+  onStop?: () => void;
+}): MediaStreamTrack {
+  let state: MediaStreamTrackState = opts.readyState ?? 'live';
+  const track = {
+    id: opts.id ?? `${opts.kind}-${Math.random()}`,
+    kind: opts.kind,
+    label: opts.label ?? '',
+    get readyState() {
+      return state;
+    },
+    stop: vi.fn(() => {
+      state = 'ended';
+      opts.onStop?.();
+    }),
+    getSettings: () => ({
+      ...(opts.deviceId ? { deviceId: opts.deviceId } : {}),
+      ...(opts.facingMode ? { facingMode: opts.facingMode } : {}),
+    }),
+  };
+  return track as unknown as MediaStreamTrack;
+}
+
+function makeFakeStream(tracks: MediaStreamTrack[]): MediaStream {
+  return {
+    getTracks: () => tracks,
+    getVideoTracks: () => tracks.filter((t) => t.kind === 'video'),
+    getAudioTracks: () => tracks.filter((t) => t.kind === 'audio'),
+  } as unknown as MediaStream;
+}
+
+describe('camera constraint, facing & switch helpers', () => {
   const originalMediaDevices = navigator.mediaDevices;
+  const originalMediaStream = globalThis.MediaStream;
 
   afterEach(() => {
     Object.defineProperty(navigator, 'mediaDevices', {
       configurable: true,
       value: originalMediaDevices,
     });
+    if (originalMediaStream) {
+      globalThis.MediaStream = originalMediaStream;
+    } else {
+      // @ts-expect-error test cleanup when MediaStream is undefined in Node
+      delete globalThis.MediaStream;
+    }
     vi.restoreAllMocks();
   });
+
+  function installFakeMediaStreamCtor() {
+    globalThis.MediaStream = class FakeMediaStream {
+      private tracks: MediaStreamTrack[];
+      constructor(tracks: MediaStreamTrack[] = []) {
+        this.tracks = [...tracks];
+      }
+      getTracks() {
+        return this.tracks;
+      }
+      getVideoTracks() {
+        return this.tracks.filter((t) => t.kind === 'video');
+      }
+      getAudioTracks() {
+        return this.tracks.filter((t) => t.kind === 'audio');
+      }
+    } as unknown as typeof MediaStream;
+  }
 
   it('strict deviceId switch tries HD exact then bare exact without falling back to generic front camera', () => {
     const candidates = buildCameraConstraintCandidates({
@@ -90,7 +153,7 @@ describe('camera constraint & facing helpers', () => {
   });
 
   it('startCameraStream falls back from HD exact deviceId to bare exact deviceId', async () => {
-    const fakeStream = { getTracks: () => [] } as unknown as MediaStream;
+    const fakeStream = makeFakeStream([]);
     const getUserMedia = vi
       .fn()
       .mockRejectedValueOnce(new Error('OverconstrainedError'))
@@ -135,23 +198,34 @@ describe('camera constraint & facing helpers', () => {
     expect(getUserMedia).toHaveBeenCalledTimes(2);
   });
 
-  it('detectTrackFacingMode uses track settings first and falls back to labels', () => {
-    const envTrack = {
+  it('detectTrackFacingMode uses track settings first, falls back to rear/front labels, and does not misclassify external USB webcams', () => {
+    const envTrack = makeFakeTrack({
+      kind: 'video',
       label: 'Camera',
-      getSettings: () => ({ facingMode: 'environment', deviceId: 'cam-2' }),
-    } as unknown as MediaStreamTrack;
+      facingMode: 'environment',
+      deviceId: 'cam-2',
+    });
     expect(detectTrackFacingMode(envTrack)).toBe('environment');
 
-    const labeledBackTrack = {
+    const labeledBackTrack = makeFakeTrack({
+      kind: 'video',
       label: 'camera2 0, facing back',
-      getSettings: () => ({ deviceId: 'cam-back' }),
-    } as unknown as MediaStreamTrack;
+      deviceId: 'cam-back',
+    });
     expect(detectTrackFacingMode(labeledBackTrack)).toBe('environment');
 
-    const deviceFallbackTrack = {
+    const externalWebcam = makeFakeTrack({
+      kind: 'video',
+      label: 'Logitech External USB Webcam',
+      deviceId: 'usb-1',
+    });
+    expect(detectTrackFacingMode(externalWebcam)).toBeNull();
+
+    const deviceFallbackTrack = makeFakeTrack({
+      kind: 'video',
       label: '',
-      getSettings: () => ({ deviceId: 'cam-front' }),
-    } as unknown as MediaStreamTrack;
+      deviceId: 'cam-front',
+    });
     expect(
       detectTrackFacingMode(deviceFallbackTrack, [
         makeDevice('cam-front', 'FaceTime HD Camera'),
@@ -180,15 +254,157 @@ describe('camera constraint & facing helpers', () => {
   });
 
   it('stopVideoTracks stops video tracks without touching audio tracks', () => {
-    const stopVideo = vi.fn();
-    const stopAudio = vi.fn();
-    const stream = {
-      getVideoTracks: () => [{ stop: stopVideo }],
-      getAudioTracks: () => [{ stop: stopAudio }],
-    } as unknown as MediaStream;
+    const videoTrack = makeFakeTrack({ kind: 'video' });
+    const audioTrack = makeFakeTrack({ kind: 'audio' });
+    const stream = makeFakeStream([videoTrack, audioTrack]);
 
     stopVideoTracks(stream);
-    expect(stopVideo).toHaveBeenCalledTimes(1);
-    expect(stopAudio).not.toHaveBeenCalled();
+    expect(videoTrack.stop).toHaveBeenCalledTimes(1);
+    expect(audioTrack.stop).not.toHaveBeenCalled();
+  });
+
+  it('switchBoothCameraStream stops old video BEFORE calling getUserMedia and preserves live Duo audio without re-requesting mic', async () => {
+    installFakeMediaStreamCtor();
+    const events: string[] = [];
+
+    const oldVideo = makeFakeTrack({
+      kind: 'video',
+      deviceId: 'front-1',
+      facingMode: 'user',
+      onStop: () => events.push('stop-old-video'),
+    });
+    const liveAudio = makeFakeTrack({ kind: 'audio', id: 'mic-1' });
+    const prevStream = makeFakeStream([oldVideo, liveAudio]);
+
+    const newBackVideo = makeFakeTrack({
+      kind: 'video',
+      deviceId: 'back-1',
+      facingMode: 'environment',
+    });
+    const getUserMedia = vi.fn(async (constraints: MediaStreamConstraints) => {
+      events.push('getUserMedia');
+      expect(constraints.audio).toBe(false);
+      return makeFakeStream([newBackVideo]);
+    });
+
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia, enumerateDevices: vi.fn(async () => []) },
+    });
+
+    const result = await switchBoothCameraStream({
+      target: { kind: 'device', deviceId: 'back-1' },
+      prevStream,
+      prevDeviceId: 'front-1',
+      prevFacingMode: 'user',
+      wantAudio: true,
+      releaseDelayMs: 0,
+    });
+
+    expect(events).toEqual(['stop-old-video', 'getUserMedia']);
+    expect(result?.recovered).toBe(false);
+    expect(result?.stream.getVideoTracks()).toEqual([newBackVideo]);
+    expect(result?.stream.getAudioTracks()).toEqual([liveAudio]);
+    expect(liveAudio.stop).not.toHaveBeenCalled();
+  });
+
+  it('switchBoothCameraStream never re-requests audio during explicit switch when prevStream had no audio', async () => {
+    const oldVideo = makeFakeTrack({ kind: 'video', deviceId: 'front-1' });
+    const newVideo = makeFakeTrack({ kind: 'video', deviceId: 'back-1' });
+    const getUserMedia = vi.fn(async (constraints: MediaStreamConstraints) => {
+      expect(constraints.audio).toBe(false);
+      return makeFakeStream([newVideo]);
+    });
+
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia, enumerateDevices: vi.fn(async () => []) },
+    });
+
+    const result = await switchBoothCameraStream({
+      target: { kind: 'facing', facingMode: 'environment' },
+      prevStream: makeFakeStream([oldVideo]),
+      prevDeviceId: 'front-1',
+      prevFacingMode: 'user',
+      wantAudio: true,
+      releaseDelayMs: 0,
+    });
+
+    expect(result?.recovered).toBe(false);
+    expect(getUserMedia).toHaveBeenCalledTimes(1);
+  });
+
+  it('switchBoothCameraStream falls back to verified non-exact facingMode on non-English multi-lens devices', async () => {
+    const oldVideo = makeFakeTrack({ kind: 'video', deviceId: 'cam-front' });
+    const rearVideo = makeFakeTrack({ kind: 'video', deviceId: 'cam-rear-jp' });
+
+    const getUserMedia = vi
+      .fn()
+      // exact HD + exact bare fail on Android WebView
+      .mockRejectedValueOnce(new Error('OverconstrainedError'))
+      .mockRejectedValueOnce(new Error('OverconstrainedError'))
+      // non-exact facingMode succeeds and opens a different deviceId
+      .mockResolvedValueOnce(makeFakeStream([rearVideo]));
+
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getUserMedia,
+        enumerateDevices: vi.fn(async () => [
+          makeDevice('cam-front', '前面カメラ'),
+          makeDevice('cam-rear-jp', '背面カメラ 0'),
+          makeDevice('cam-rear-jp-2', '背面カメラ 1'),
+        ]),
+      },
+    });
+
+    const result = await switchBoothCameraStream({
+      target: { kind: 'facing', facingMode: 'environment' },
+      prevStream: makeFakeStream([oldVideo]),
+      prevDeviceId: 'cam-front',
+      prevFacingMode: 'user',
+      wantAudio: false,
+      releaseDelayMs: 0,
+    });
+
+    expect(result?.recovered).toBe(false);
+    expect(result?.stream.getVideoTracks()).toEqual([rearVideo]);
+  });
+
+  it('switchBoothCameraStream rejects silent front-camera return on non-exact fallback and auto-recovers previous camera', async () => {
+    installFakeMediaStreamCtor();
+    const oldVideo = makeFakeTrack({ kind: 'video', deviceId: 'front-1' });
+    const liveAudio = makeFakeTrack({ kind: 'audio', id: 'mic-1' });
+    const sameFrontAgain = makeFakeTrack({ kind: 'video', deviceId: 'front-1' });
+    const recoveredFront = makeFakeTrack({ kind: 'video', deviceId: 'front-1' });
+
+    const getUserMedia = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('OverconstrainedError'))
+      .mockRejectedValueOnce(new Error('OverconstrainedError'))
+      // non-exact silently returns the same front camera -> must be rejected & stopped
+      .mockResolvedValueOnce(makeFakeStream([sameFrontAgain]))
+      // auto-recovery re-opens previous camera
+      .mockResolvedValueOnce(makeFakeStream([recoveredFront]));
+
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia, enumerateDevices: vi.fn(async () => []) },
+    });
+
+    const result = await switchBoothCameraStream({
+      target: { kind: 'facing', facingMode: 'environment' },
+      prevStream: makeFakeStream([oldVideo, liveAudio]),
+      prevDeviceId: 'front-1',
+      prevFacingMode: 'user',
+      wantAudio: true,
+      releaseDelayMs: 0,
+    });
+
+    expect(sameFrontAgain.stop).toHaveBeenCalledTimes(1);
+    expect(result?.recovered).toBe(true);
+    expect(result?.switchError).toContain('switched back');
+    expect(result?.stream.getVideoTracks()).toEqual([recoveredFront]);
+    expect(result?.stream.getAudioTracks()).toEqual([liveAudio]);
   });
 });

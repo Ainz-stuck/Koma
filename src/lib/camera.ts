@@ -16,7 +16,7 @@ export interface CaptureFrameOptions {
   quality?: number;
 }
 
-const BACK_CAMERA_RE = /\b(back|rear|environment|world|external)\b/i;
+const BACK_CAMERA_RE = /\b(back|rear|environment|world)\b/i;
 const FRONT_CAMERA_RE = /\b(front|user|selfie|facetime|integrated)\b/i;
 const SECONDARY_LENS_RE = /\b(macro|depth|tele|telephoto|ultra|ir|infrared|mono|tof)\b/i;
 
@@ -221,6 +221,200 @@ export function waitForCameraRelease(ms = 80): Promise<void> {
   return new Promise((resolve) => {
     setTimeout(resolve, ms);
   });
+}
+
+export type CameraSwitchTarget =
+  | { kind: 'default' }
+  | { kind: 'device'; deviceId: string }
+  | { kind: 'facing'; facingMode: CameraFacingMode };
+
+export interface SwitchCameraParams {
+  target: CameraSwitchTarget;
+  prevStream: MediaStream | null;
+  prevDeviceId?: string;
+  prevFacingMode: CameraFacingMode;
+  knownDevices?: MediaDeviceInfo[];
+  wantAudio: boolean;
+  releaseDelayMs?: number;
+  isCancelled?: () => boolean;
+}
+
+export interface SwitchCameraResult {
+  stream: MediaStream;
+  recovered: boolean;
+  switchError: string | null;
+  hintFacing?: CameraFacingMode;
+}
+
+function combineVideoWithAudio(
+  opened: MediaStream,
+  liveAudioTracks: MediaStreamTrack[]
+): MediaStream {
+  if (liveAudioTracks.length === 0) return opened;
+  for (const extraAudio of opened.getAudioTracks()) {
+    try {
+      extraAudio.stop();
+    } catch {
+      // Ignore tracks already ended by the browser
+    }
+  }
+  return new MediaStream([...opened.getVideoTracks(), ...liveAudioTracks]);
+}
+
+/**
+ * Orchestrates starting or switching a booth camera:
+ * - stops existing video tracks first (and waits briefly) so mobile hardware releases the sensor
+ * - preserves live Duo audio tracks without re-requesting microphone access on camera flips
+ * - falls back across exact facingMode -> labeled deviceId -> verified non-exact facingMode
+ * - auto-recovers the previous camera with an inline error message if an explicit switch fails
+ */
+export async function switchBoothCameraStream({
+  target,
+  prevStream,
+  prevDeviceId,
+  prevFacingMode,
+  knownDevices = [],
+  wantAudio,
+  releaseDelayMs = 80,
+  isCancelled,
+}: SwitchCameraParams): Promise<SwitchCameraResult | null> {
+  const liveAudioTracks = wantAudio
+    ? (prevStream?.getAudioTracks().filter((t) => t.readyState === 'live') ?? [])
+    : [];
+  const hadVideo = Boolean(prevStream?.getVideoTracks().length);
+  const isExplicitSwitch = target.kind !== 'default' && hadVideo;
+
+  if (hadVideo) {
+    stopVideoTracks(prevStream);
+    if (releaseDelayMs > 0) {
+      await waitForCameraRelease(releaseDelayMs);
+    }
+  }
+  if (isCancelled?.()) return null;
+
+  // Never re-request microphone on an explicit camera flip (live audio is preserved or toggled lazily via toggleMic).
+  const needAudio = wantAudio && !isExplicitSwitch && liveAudioTracks.length === 0;
+
+  const acquire = async (): Promise<MediaStream> => {
+    if (target.kind === 'device') {
+      return startCameraStream({
+        deviceId: target.deviceId,
+        audio: needAudio,
+        strictTarget: isExplicitSwitch,
+      });
+    }
+
+    if (target.kind === 'facing') {
+      try {
+        return await startCameraStream({
+          facingMode: target.facingMode,
+          audio: needAudio,
+          strictTarget: true,
+        });
+      } catch (facingErr) {
+        const devices =
+          knownDevices.length > 0 ? knownDevices : await listVideoDevices();
+        const matched = pickDeviceForFacing(
+          devices,
+          target.facingMode,
+          prevDeviceId
+        );
+        if (matched) {
+          try {
+            return await startCameraStream({
+              deviceId: matched.deviceId,
+              audio: needAudio,
+              strictTarget: true,
+            });
+          } catch {
+            // Fall through to verified non-exact facingMode attempt below
+          }
+        }
+
+        // Fallback for Android WebViews / non-English phones that reject exact facingMode:
+        // try non-exact facingMode and verify the browser actually switched lenses.
+        if (
+          typeof navigator !== 'undefined' &&
+          navigator.mediaDevices &&
+          typeof navigator.mediaDevices.getUserMedia === 'function'
+        ) {
+          const candidate = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: target.facingMode },
+            audio: needAudio,
+          });
+          const track = candidate.getVideoTracks()[0];
+          const openedId = track?.getSettings?.()?.deviceId;
+          const openedFacing = detectTrackFacingMode(track, devices);
+          const confirmedDifferent =
+            openedFacing === target.facingMode ||
+            (Boolean(prevDeviceId) &&
+              Boolean(openedId) &&
+              openedId !== prevDeviceId);
+          if (confirmedDifferent) {
+            return candidate;
+          }
+          stopMediaStream(candidate);
+        }
+
+        throw facingErr;
+      }
+    }
+
+    return startCameraStream({
+      facingMode: prevFacingMode,
+      audio: needAudio,
+      strictTarget: false,
+    });
+  };
+
+  try {
+    const opened = await acquire();
+    if (isCancelled?.()) {
+      stopMediaStream(opened);
+      return null;
+    }
+    return {
+      stream: combineVideoWithAudio(opened, liveAudioTracks),
+      recovered: false,
+      switchError: null,
+      hintFacing: target.kind === 'facing' ? target.facingMode : undefined,
+    };
+  } catch (err) {
+    if (isCancelled?.()) return null;
+
+    if (isExplicitSwitch) {
+      try {
+        const recovered = await startCameraStream({
+          deviceId: prevDeviceId,
+          facingMode: prevFacingMode,
+          audio: false,
+          strictTarget: false,
+        });
+        if (isCancelled?.()) {
+          stopMediaStream(recovered);
+          return null;
+        }
+        return {
+          stream: combineVideoWithAudio(recovered, liveAudioTracks),
+          recovered: true,
+          switchError:
+            "Couldn't open that camera — switched back to your previous camera.",
+          hintFacing: prevFacingMode,
+        };
+      } catch {
+        // Fall through to fatal error if recovery also fails
+      }
+    }
+
+    for (const track of liveAudioTracks) {
+      try {
+        track.stop();
+      } catch {
+        // Ignore tracks already ended by the browser
+      }
+    }
+    throw err;
+  }
 }
 
 /**

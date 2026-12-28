@@ -606,8 +606,22 @@ function drawNewspaperPressChrome(
 
   const ink = theme.textColor;
   const mutedInk = theme.mutedTextColor;
+  const paperBg = editor.customFrameColor || theme.bg;
 
   ctx.save();
+
+  // Solid archival backing plates keep broadsheet typography legible over patterned frame packs (e.g. Cherry Check)
+  if (theme.pattern !== 'solid') {
+    ctx.fillStyle = paperBg;
+    ctx.fillRect(leftX - 24, 56, innerW + 48, 396);
+    ctx.fillRect(leftX - 24, 2002, innerW + 48, 314);
+    ctx.strokeStyle = theme.borderColor;
+    ctx.globalAlpha = 0.55;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(leftX - 24, 56, innerW + 48, 396);
+    ctx.strokeRect(leftX - 24, 2002, innerW + 48, 314);
+    ctx.globalAlpha = 1;
+  }
 
   // Top thick+thin double rule framing the masthead band
   drawDoubleRule(ctx, leftX, rightX, 84, ink, true);

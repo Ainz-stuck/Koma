@@ -4,12 +4,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   detectTrackFacingMode,
   listVideoDevices,
-  pickDeviceForFacing,
-  startCameraStream,
   stopMediaStream,
-  stopVideoTracks,
-  waitForCameraRelease,
+  switchBoothCameraStream,
   type CameraFacingMode,
+  type CameraSwitchTarget,
 } from '@/lib/camera';
 
 export interface UseBoothCameraOptions {
@@ -19,11 +17,6 @@ export interface UseBoothCameraOptions {
   onStreamChange?: (stream: MediaStream | null) => void;
   onMirrorChange?: (mirrored: boolean) => void;
 }
-
-type CameraTarget =
-  | { kind: 'default' }
-  | { kind: 'device'; deviceId: string }
-  | { kind: 'facing'; facingMode: CameraFacingMode };
 
 interface ActiveSnapshot {
   deviceId?: string;
@@ -52,7 +45,7 @@ export function useBoothCamera({
   const [switchError, setSwitchError] = useState<string | null>(null);
 
   const [request, setRequest] = useState<{
-    target: CameraTarget;
+    target: CameraSwitchTarget;
     seq: number;
   }>({ target: { kind: 'default' }, seq: 0 });
 
@@ -111,6 +104,12 @@ export function useBoothCamera({
       clearSwitchErrorTimer();
       setSwitchError(null);
       setSwitchingCamera(false);
+      // Clear any stale explicit switch target so re-entering the booth starts cleanly.
+      setRequest((prev) =>
+        prev.target.kind === 'default'
+          ? prev
+          : { target: { kind: 'default' }, seq: prev.seq }
+      );
       if (localStreamRef.current) {
         onStreamChangeRef.current?.(null);
         stopMediaStream(localStreamRef.current);
@@ -121,8 +120,11 @@ export function useBoothCamera({
     }
 
     let cancelled = false;
-    const isExplicitSwitch = request.target.kind !== 'default';
+    const prevStream = localStreamRef.current;
+    const hadVideo = Boolean(prevStream?.getVideoTracks().length);
+    const isExplicitSwitch = request.target.kind !== 'default' && hadVideo;
     const prevSnapshot = { ...activeSnapshotRef.current };
+
     setCameraError(null);
     if (isExplicitSwitch) {
       clearSwitchErrorTimer();
@@ -131,101 +133,36 @@ export function useBoothCamera({
     }
 
     const run = async () => {
-      // Preserve live audio tracks across Duo camera flips so voice chat does not drop.
-      const prevStream = localStreamRef.current;
-      const liveAudioTracks = audio
-        ? (prevStream
-            ?.getAudioTracks()
-            .filter((t) => t.readyState === 'live') ?? [])
-        : [];
-      const hadVideo = Boolean(prevStream?.getVideoTracks().length);
-
-      // Mobile hardware cannot hold front & rear cameras open concurrently: stop video first.
-      if (hadVideo) {
-        stopVideoTracks(prevStream);
-        await waitForCameraRelease(80);
-      }
-      if (cancelled) return;
-
-      const needAudio = audio && liveAudioTracks.length === 0;
-
-      const acquireTarget = async (): Promise<MediaStream> => {
-        if (request.target.kind === 'device') {
-          return startCameraStream({
-            deviceId: request.target.deviceId,
-            audio: needAudio,
-            strictTarget: true,
-          });
-        }
-        if (request.target.kind === 'facing') {
-          try {
-            return await startCameraStream({
-              facingMode: request.target.facingMode,
-              audio: needAudio,
-              strictTarget: true,
-            });
-          } catch (facingErr) {
-            const knownDevices =
-              devicesRef.current.length > 0
-                ? devicesRef.current
-                : await listVideoDevices();
-            const fallbackDevice = pickDeviceForFacing(
-              knownDevices,
-              request.target.facingMode,
-              prevSnapshot.deviceId
-            );
-            if (!fallbackDevice) throw facingErr;
-            return startCameraStream({
-              deviceId: fallbackDevice.deviceId,
-              audio: needAudio,
-              strictTarget: true,
-            });
-          }
-        }
-        return startCameraStream({
-          facingMode: prevSnapshot.facingMode,
-          audio: needAudio,
-          strictTarget: false,
+      try {
+        const result = await switchBoothCameraStream({
+          target: isExplicitSwitch ? request.target : { kind: 'default' },
+          prevStream,
+          prevDeviceId: prevSnapshot.deviceId,
+          prevFacingMode: prevSnapshot.facingMode,
+          knownDevices: devicesRef.current,
+          wantAudio: audio,
+          isCancelled: () => cancelled,
         });
-      };
+        if (!result || cancelled) return;
 
-      const applyOpenedStream = async (
-        opened: MediaStream,
-        hintFacing?: CameraFacingMode
-      ) => {
-        if (cancelled) {
-          stopMediaStream(opened);
-          return;
-        }
-        const finalStream =
-          liveAudioTracks.length > 0
-            ? new MediaStream([...opened.getVideoTracks(), ...liveAudioTracks])
-            : opened;
-        if (liveAudioTracks.length > 0) {
-          // Stop any duplicate audio tracks from `opened` if the browser returned any
-          for (const extraAudio of opened.getAudioTracks()) {
-            try {
-              extraAudio.stop();
-            } catch {
-              // ignore
-            }
-          }
+        if (result.switchError) {
+          showSwitchError(result.switchError);
         }
 
-        localStreamRef.current = finalStream;
-        setLocalStream(finalStream);
-        onStreamChangeRef.current?.(finalStream);
+        localStreamRef.current = result.stream;
+        setLocalStream(result.stream);
+        onStreamChangeRef.current?.(result.stream);
 
         const videoDevices = await listVideoDevices();
         if (cancelled) return;
         devicesRef.current = videoDevices;
         setDevices(videoDevices);
 
-        const activeTrack = finalStream.getVideoTracks()[0];
+        const activeTrack = result.stream.getVideoTracks()[0];
         const activeId = activeTrack?.getSettings()?.deviceId;
         const resolvedFacing: CameraFacingMode =
           detectTrackFacingMode(activeTrack, videoDevices) ??
-          hintFacing ??
+          result.hintFacing ??
           prevSnapshot.facingMode;
 
         setActiveDeviceId(activeId);
@@ -235,51 +172,17 @@ export function useBoothCamera({
           facingMode: resolvedFacing,
         };
 
-        if (isExplicitSwitch && resolvedFacing !== prevSnapshot.facingMode) {
+        if (
+          isExplicitSwitch &&
+          !result.recovered &&
+          resolvedFacing !== prevSnapshot.facingMode
+        ) {
           const nextMirror = resolvedFacing !== 'environment';
           setMirror(nextMirror);
           onMirrorChangeRef.current?.(nextMirror);
         }
-      };
-
-      try {
-        const opened = await acquireTarget();
-        const hintFacing =
-          request.target.kind === 'facing'
-            ? request.target.facingMode
-            : undefined;
-        await applyOpenedStream(opened, hintFacing);
       } catch (err: unknown) {
         if (cancelled) return;
-
-        // Explicit camera switch failed (e.g., unusable depth/macro lens): recover previous camera.
-        if (isExplicitSwitch && hadVideo) {
-          showSwitchError(
-            "Couldn't open that camera — switched back to your previous camera."
-          );
-          try {
-            const recovered = await startCameraStream({
-              deviceId: prevSnapshot.deviceId,
-              facingMode: prevSnapshot.facingMode,
-              audio: needAudio,
-              strictTarget: false,
-            });
-            await applyOpenedStream(recovered, prevSnapshot.facingMode);
-            return;
-          } catch {
-            // Fall through to fatal camera error if recovery also fails
-          }
-        }
-
-        if (liveAudioTracks.length > 0) {
-          for (const t of liveAudioTracks) {
-            try {
-              t.stop();
-            } catch {
-              // ignore
-            }
-          }
-        }
         localStreamRef.current = null;
         setLocalStream(null);
         onStreamChangeRef.current?.(null);
@@ -299,7 +202,14 @@ export function useBoothCamera({
     return () => {
       cancelled = true;
     };
-  }, [enabled, audio, request, fallbackErrorMessage, clearSwitchErrorTimer, showSwitchError]);
+  }, [
+    enabled,
+    audio,
+    request,
+    fallbackErrorMessage,
+    clearSwitchErrorTimer,
+    showSwitchError,
+  ]);
 
   // Ensure camera and timers are fully torn down on unmount
   useEffect(() => {
