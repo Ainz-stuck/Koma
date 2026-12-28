@@ -2,10 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  classifyCameraError,
   detectTrackFacingMode,
   listVideoDevices,
+  queryCameraPermission,
   stopMediaStream,
   switchBoothCameraStream,
+  type CameraErrorKind,
   type CameraFacingMode,
   type CameraSwitchTarget,
 } from '@/lib/camera';
@@ -23,10 +26,17 @@ interface ActiveSnapshot {
   facingMode: CameraFacingMode;
 }
 
+interface CameraRequest {
+  target: CameraSwitchTarget;
+  seq: number;
+  forcePrompt: boolean;
+  manualRetry: boolean;
+}
+
 export function useBoothCamera({
   enabled,
   audio,
-  fallbackErrorMessage = 'Camera access was denied. Check browser permissions or upload photos instead.',
+  fallbackErrorMessage,
   onStreamChange,
   onMirrorChange,
 }: UseBoothCameraOptions) {
@@ -42,12 +52,17 @@ export function useBoothCamera({
   const [mirror, setMirror] = useState<boolean>(true);
   const [switchingCamera, setSwitchingCamera] = useState<boolean>(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
+  const [cameraErrorKind, setCameraErrorKind] =
+    useState<CameraErrorKind | null>(null);
+  const [retryBlockedCount, setRetryBlockedCount] = useState<number>(0);
   const [switchError, setSwitchError] = useState<string | null>(null);
 
-  const [request, setRequest] = useState<{
-    target: CameraSwitchTarget;
-    seq: number;
-  }>({ target: { kind: 'default' }, seq: 0 });
+  const [request, setRequest] = useState<CameraRequest>({
+    target: { kind: 'default' },
+    seq: 0,
+    forcePrompt: false,
+    manualRetry: false,
+  });
 
   const onStreamChangeRef = useRef(onStreamChange);
   onStreamChangeRef.current = onStreamChange;
@@ -99,16 +114,92 @@ export function useBoothCamera({
     };
   }, [enabled]);
 
+  // Auto-resume as soon as the user unblocks camera permission in the browser's site settings
+  useEffect(() => {
+    if (!enabled) return;
+
+    let disposed = false;
+    let permStatus: PermissionStatus | null = null;
+
+    const handlePermissionChange = () => {
+      if (disposed || !permStatus) return;
+      if (
+        (permStatus.state === 'granted' || permStatus.state === 'prompt') &&
+        !localStreamRef.current
+      ) {
+        setRequest((prev) => ({
+          target: { kind: 'default' },
+          seq: prev.seq + 1,
+          forcePrompt: true,
+          manualRetry: false,
+        }));
+      }
+    };
+
+    void queryCameraPermission().then((status) => {
+      if (disposed || !status) return;
+      permStatus = status;
+      status.addEventListener?.('change', handlePermissionChange);
+    });
+
+    return () => {
+      disposed = true;
+      permStatus?.removeEventListener?.('change', handlePermissionChange);
+    };
+  }, [enabled]);
+
+  // Re-check when returning to the tab after changing OS/browser Settings (helps Safari/mobile)
+  useEffect(() => {
+    if (
+      !enabled ||
+      cameraErrorKind !== 'permission-denied' ||
+      typeof document === 'undefined'
+    ) {
+      return;
+    }
+
+    const handleVisibility = () => {
+      if (document.visibilityState !== 'visible' || localStreamRef.current) {
+        return;
+      }
+      void queryCameraPermission().then((status) => {
+        if (localStreamRef.current) return;
+        // Only auto-retry if Permissions API is unavailable (Safari) or state is no longer denied
+        if (!status || status.state !== 'denied') {
+          setRequest((prev) => ({
+            target: { kind: 'default' },
+            seq: prev.seq + 1,
+            forcePrompt: true,
+            manualRetry: false,
+          }));
+        }
+      });
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [enabled, cameraErrorKind]);
+
   useEffect(() => {
     if (!enabled) {
       clearSwitchErrorTimer();
       setSwitchError(null);
       setSwitchingCamera(false);
+      setCameraError(null);
+      setCameraErrorKind(null);
+      setRetryBlockedCount(0);
       // Clear any stale explicit switch target so re-entering the booth starts cleanly.
       setRequest((prev) =>
-        prev.target.kind === 'default'
+        prev.target.kind === 'default' && !prev.forcePrompt && !prev.manualRetry
           ? prev
-          : { target: { kind: 'default' }, seq: prev.seq }
+          : {
+              target: { kind: 'default' },
+              seq: prev.seq,
+              forcePrompt: false,
+              manualRetry: false,
+            }
       );
       if (localStreamRef.current) {
         onStreamChangeRef.current?.(null);
@@ -125,14 +216,33 @@ export function useBoothCamera({
     const isExplicitSwitch = request.target.kind !== 'default' && hadVideo;
     const prevSnapshot = { ...activeSnapshotRef.current };
 
-    setCameraError(null);
     if (isExplicitSwitch) {
       clearSwitchErrorTimer();
       setSwitchError(null);
       setSwitchingCamera(true);
+    } else if (!request.manualRetry) {
+      setCameraError(null);
+      setCameraErrorKind(null);
     }
 
     const run = async () => {
+      // On automatic page load (not a manual Retry click), skip hammering getUserMedia if already blocked.
+      if (!isExplicitSwitch && !request.forcePrompt) {
+        const status = await queryCameraPermission();
+        if (cancelled) return;
+        if (status?.state === 'denied') {
+          const denied = classifyCameraError(
+            Object.assign(new Error('Permission denied'), {
+              name: 'NotAllowedError',
+            }),
+            { fallbackMessage: fallbackErrorMessage }
+          );
+          setCameraError(denied.message);
+          setCameraErrorKind(denied.kind);
+          return;
+        }
+      }
+
       try {
         const result = await switchBoothCameraStream({
           target: isExplicitSwitch ? request.target : { kind: 'default' },
@@ -144,6 +254,10 @@ export function useBoothCamera({
           isCancelled: () => cancelled,
         });
         if (!result || cancelled) return;
+
+        setCameraError(null);
+        setCameraErrorKind(null);
+        setRetryBlockedCount(0);
 
         if (result.switchError) {
           showSwitchError(result.switchError);
@@ -183,9 +297,14 @@ export function useBoothCamera({
         setLocalStream(null);
         onStreamChangeRef.current?.(null);
 
-        const message =
-          err instanceof Error ? err.message : fallbackErrorMessage;
-        setCameraError(message);
+        const classified = classifyCameraError(err, {
+          fallbackMessage: fallbackErrorMessage,
+        });
+        setCameraError(classified.message);
+        setCameraErrorKind(classified.kind);
+        if (classified.kind === 'permission-denied' && request.manualRetry) {
+          setRetryBlockedCount((n) => n + 1);
+        }
       } finally {
         if (!cancelled) {
           setSwitchingCamera(false);
@@ -226,6 +345,8 @@ export function useBoothCamera({
       setRequest((prev) => ({
         target: { kind: 'device', deviceId },
         seq: prev.seq + 1,
+        forcePrompt: false,
+        manualRetry: false,
       }));
     },
     [switchingCamera]
@@ -240,6 +361,8 @@ export function useBoothCamera({
     setRequest((prev) => ({
       target: { kind: 'facing', facingMode: nextFacing },
       seq: prev.seq + 1,
+      forcePrompt: false,
+      manualRetry: false,
     }));
   }, [switchingCamera]);
 
@@ -255,6 +378,8 @@ export function useBoothCamera({
     setRequest((prev) => ({
       target: { kind: 'default' },
       seq: prev.seq + 1,
+      forcePrompt: true,
+      manualRetry: true,
     }));
   }, []);
 
@@ -266,6 +391,8 @@ export function useBoothCamera({
     mirror,
     switchingCamera,
     cameraError,
+    cameraErrorKind,
+    retryBlockedCount,
     switchError,
     selectDevice,
     flipCamera,

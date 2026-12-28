@@ -149,6 +149,8 @@ function SoloBoothInner() {
     mirror,
     switchingCamera,
     cameraError,
+    cameraErrorKind,
+    retryBlockedCount,
     switchError,
     selectDevice,
     flipCamera,
@@ -462,6 +464,8 @@ function SoloBoothInner() {
         onUpdateSettings={handleUpdateSettings}
         localStream={localStream}
         cameraError={cameraError}
+        cameraErrorKind={cameraErrorKind}
+        retryBlockedCount={retryBlockedCount}
         switchError={switchError}
         devices={devices}
         selectedDeviceId={activeDeviceId}

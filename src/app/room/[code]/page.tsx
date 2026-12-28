@@ -148,6 +148,8 @@ function DuoRoomInner() {
     mirror,
     switchingCamera,
     cameraError,
+    cameraErrorKind,
+    retryBlockedCount,
     switchError,
     selectDevice,
     flipCamera,
@@ -500,6 +502,8 @@ function DuoRoomInner() {
         onUpdateSettings={handleUpdateSettings}
         localStream={localStream}
         cameraError={cameraError}
+        cameraErrorKind={cameraErrorKind}
+        retryBlockedCount={retryBlockedCount}
         switchError={switchError}
         devices={devices}
         selectedDeviceId={activeDeviceId}

@@ -35,7 +35,11 @@ import {
 } from '@/components/ui/StudioPrimitives';
 import { useLiveCanvasPreview } from '@/hooks/useBoothVision';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
-import type { CameraFacingMode } from '@/lib/camera';
+import {
+  getCameraUnblockHint,
+  type CameraErrorKind,
+  type CameraFacingMode,
+} from '@/lib/camera';
 import {
   FACE_PROPS,
   POSE_GUIDES,
@@ -67,6 +71,8 @@ export interface BoothLobbyProps {
   onUpdateSettings: (partial: Partial<BoothSettings>) => void;
   localStream: MediaStream | null;
   cameraError?: string | null;
+  cameraErrorKind?: CameraErrorKind | null;
+  retryBlockedCount?: number;
   switchError?: string | null;
   devices: MediaDeviceInfo[];
   selectedDeviceId?: string;
@@ -122,6 +128,8 @@ export function BoothLobby({
   onUpdateSettings,
   localStream,
   cameraError,
+  cameraErrorKind = null,
+  retryBlockedCount = 0,
   switchError,
   devices,
   selectedDeviceId,
@@ -165,8 +173,14 @@ export function BoothLobby({
   const [activeTab, setActiveTab] = useState<'setup' | 'look' | 'tag'>('setup');
   const [liveStatus, setLiveStatus] = useState<string>('');
   const [isCoarsePointer, setIsCoarsePointer] = useState<boolean>(false);
+  const [unblockHint, setUnblockHint] = useState<string>(
+    'Click the site settings icon in the address bar → allow Camera (or Reset permission), then tap Retry.'
+  );
 
   useEffect(() => {
+    if (typeof navigator !== 'undefined') {
+      setUnblockHint(getCameraUnblockHint(navigator.userAgent));
+    }
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
       return;
     }
@@ -446,22 +460,86 @@ export function BoothLobby({
         )}
 
         {!localStream && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3.5 bg-darkroom/95 p-5 text-center text-[#F5F5F7]">
-            <div className="flex h-12 w-12 items-center justify-center rounded-full border border-white/15 bg-white/[0.06]">
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 overflow-y-auto bg-darkroom/95 px-4 pt-12 pb-11 text-center text-[#F5F5F7] sm:gap-3 sm:px-5">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/[0.06] sm:h-12 sm:w-12">
               <Camera size={22} weight="light" className="text-[#F25C4B]" />
             </div>
-            <p className="max-w-xs text-sm font-medium text-[#F5F5F7]/90">
-              {cameraError || 'Requesting studio camera access…'}
-            </p>
-            {cameraError && onRetryCamera && (
-              <IslandButton
-                variant="coral"
-                size="sm"
-                onClick={onRetryCamera}
-                leadingIcon={<ArrowsClockwise size={14} weight="light" />}
-              >
-                Retry Camera
-              </IslandButton>
+
+            {cameraError ? (
+              <>
+                <div className="max-w-xs space-y-1">
+                  <p className="text-sm font-semibold text-[#F5F5F7]">
+                    {cameraErrorKind === 'permission-denied'
+                      ? 'Camera permission blocked'
+                      : cameraErrorKind === 'not-found'
+                        ? 'No camera found'
+                        : cameraErrorKind === 'in-use'
+                          ? 'Camera is busy'
+                          : cameraErrorKind === 'insecure-context'
+                            ? 'HTTPS required for camera'
+                            : 'Camera unavailable'}
+                  </p>
+                  <p className="text-xs leading-relaxed text-[#F5F5F7]/80">
+                    {cameraError}
+                  </p>
+                </div>
+
+                {cameraErrorKind === 'permission-denied' && (
+                  <p className="max-w-xs rounded-xl border border-white/12 bg-white/[0.06] px-3 py-2 text-[11px] leading-relaxed text-[#F5F5F7]/85">
+                    {unblockHint}
+                  </p>
+                )}
+
+                {cameraErrorKind === 'permission-denied' &&
+                  retryBlockedCount > 0 && (
+                    <p
+                      role="status"
+                      aria-live="polite"
+                      className="max-w-xs text-[11px] font-medium text-amber-300"
+                    >
+                      Still blocked by your browser — allow Camera in your
+                      browser&apos;s site settings above.
+                    </p>
+                  )}
+
+                <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5">
+                  {onRetryCamera && (
+                    <IslandButton
+                      variant="coral"
+                      size="sm"
+                      onClick={onRetryCamera}
+                      leadingIcon={<ArrowsClockwise size={14} weight="light" />}
+                    >
+                      Retry Camera
+                    </IslandButton>
+                  )}
+
+                  {cameraErrorKind === 'permission-denied' && (
+                    <button
+                      type="button"
+                      onClick={() => window.location.reload()}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/8 px-3.5 py-2 text-xs font-medium text-[#F5F5F7] transition-colors duration-200 hover:bg-white/15"
+                    >
+                      Reload Page
+                    </button>
+                  )}
+
+                  {mode === 'solo' && onSwitchToUpload && (
+                    <button
+                      type="button"
+                      onClick={onSwitchToUpload}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/8 px-3.5 py-2 text-xs font-medium text-[#F5F5F7] transition-colors duration-200 hover:bg-white/15"
+                    >
+                      <UploadSimple size={14} weight="light" />
+                      <span>Upload Photos</span>
+                    </button>
+                  )}
+                </div>
+              </>
+            ) : (
+              <p className="max-w-xs text-sm font-medium text-[#F5F5F7]/90">
+                Requesting studio camera access…
+              </p>
             )}
           </div>
         )}

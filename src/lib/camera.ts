@@ -1,5 +1,19 @@
 export type CameraFacingMode = 'user' | 'environment';
 
+export type CameraErrorKind =
+  | 'permission-denied'
+  | 'not-found'
+  | 'in-use'
+  | 'insecure-context'
+  | 'unsupported'
+  | 'unknown';
+
+export interface ClassifiedCameraError {
+  kind: CameraErrorKind;
+  title: string;
+  message: string;
+}
+
 export interface CameraStreamOptions {
   deviceId?: string;
   facingMode?: CameraFacingMode;
@@ -19,6 +33,145 @@ export interface CaptureFrameOptions {
 const BACK_CAMERA_RE = /\b(back|rear|environment|world)\b/i;
 const FRONT_CAMERA_RE = /\b(front|user|selfie|facetime|integrated)\b/i;
 const SECONDARY_LENS_RE = /\b(macro|depth|tele|telephoto|ultra|ir|infrared|mono|tof)\b/i;
+const PERMISSION_DENIED_NAMES = new Set([
+  'NotAllowedError',
+  'PermissionDeniedError',
+  'SecurityError',
+]);
+const NOT_FOUND_NAMES = new Set(['NotFoundError', 'DevicesNotFoundError']);
+const IN_USE_NAMES = new Set([
+  'NotReadableError',
+  'TrackStartError',
+  'AbortError',
+]);
+
+export function isPermissionDeniedError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const name = 'name' in err && typeof err.name === 'string' ? err.name : '';
+  if (PERMISSION_DENIED_NAMES.has(name)) return true;
+  const msg =
+    'message' in err && typeof err.message === 'string' ? err.message : '';
+  return /permission denied|not allowed/i.test(msg);
+}
+
+/**
+ * Classifies a camera startup failure into a clear user-facing kind, title, and message.
+ */
+export function classifyCameraError(
+  err: unknown,
+  opts: { isSecureContext?: boolean; fallbackMessage?: string } = {}
+): ClassifiedCameraError {
+  const isSecure =
+    opts.isSecureContext ??
+    (typeof window !== 'undefined' ? window.isSecureContext : true);
+
+  if (!isSecure) {
+    return {
+      kind: 'insecure-context',
+      title: 'HTTPS required for camera',
+      message:
+        'Browsers block camera access on insecure HTTP pages. Open Koma over HTTPS or localhost.',
+    };
+  }
+
+  const name =
+    err && typeof err === 'object' && 'name' in err && typeof err.name === 'string'
+      ? err.name
+      : '';
+  const rawMsg =
+    err && typeof err === 'object' && 'message' in err && typeof err.message === 'string'
+      ? err.message
+      : '';
+
+  if (/not supported/i.test(rawMsg)) {
+    return {
+      kind: 'unsupported',
+      title: 'Camera unavailable',
+      message:
+        'Camera access is not supported in this browser. Try Chrome, Safari, or upload photos instead.',
+    };
+  }
+
+  if (isPermissionDeniedError(err)) {
+    return {
+      kind: 'permission-denied',
+      title: 'Camera permission blocked',
+      message:
+        opts.fallbackMessage ||
+        'Your browser blocked camera access for this site.',
+    };
+  }
+
+  if (NOT_FOUND_NAMES.has(name)) {
+    return {
+      kind: 'not-found',
+      title: 'No camera found',
+      message:
+        'No camera was detected on this device. Connect a webcam or upload photos instead.',
+    };
+  }
+
+  if (IN_USE_NAMES.has(name)) {
+    return {
+      kind: 'in-use',
+      title: 'Camera is busy',
+      message:
+        'Another app or browser tab is using your camera. Close it and tap Retry Camera.',
+    };
+  }
+
+  return {
+    kind: 'unknown',
+    title: 'Unable to start camera',
+    message:
+      rawMsg ||
+      opts.fallbackMessage ||
+      'Unable to start camera stream. Tap Retry Camera to try again.',
+  };
+}
+
+/**
+ * Returns browser-tailored steps to re-enable a blocked camera permission.
+ */
+export function getCameraUnblockHint(userAgent?: string): string {
+  const ua =
+    userAgent ?? (typeof navigator !== 'undefined' ? navigator.userAgent : '');
+
+  if (/iPhone|iPad|iPod/i.test(ua)) {
+    return 'Tap aA (or the page menu) in the address bar → Website Settings → Camera → Allow, then tap Reload.';
+  }
+  if (/Android/i.test(ua)) {
+    return 'Tap the site settings icon next to the address bar → Permissions → Camera → Allow, then tap Retry.';
+  }
+  if (/Firefox/i.test(ua)) {
+    return 'Click the crossed-out camera icon in the address bar to clear the block, then click Retry Camera.';
+  }
+  if (/Safari/i.test(ua) && !/Chrome|Chromium|Edg/i.test(ua)) {
+    return 'Open Safari → Settings for This Website → Camera → Allow, then click Retry or Reload.';
+  }
+  return 'Click the site settings icon on the left of the address bar → allow Camera (or Reset permission). Koma will reconnect automatically.';
+}
+
+/**
+ * Safely queries the browser Permissions API for camera status.
+ * Returns null on browsers that do not support camera permission queries.
+ */
+export async function queryCameraPermission(): Promise<PermissionStatus | null> {
+  if (
+    typeof navigator === 'undefined' ||
+    !navigator.permissions ||
+    typeof navigator.permissions.query !== 'function'
+  ) {
+    return null;
+  }
+  try {
+    return await navigator.permissions.query({
+      name: 'camera' as PermissionName,
+    });
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Enumerates available video input devices. Returns [] on SSR or unsupported browsers.
@@ -133,6 +286,10 @@ export async function startCameraStream(
       return await navigator.mediaDevices.getUserMedia(constraints);
     } catch (err) {
       lastError = err;
+      // Stop hammering getUserMedia once a video-only request is rejected by permission/security policy.
+      if (!constraints.audio && isPermissionDeniedError(err)) {
+        break;
+      }
     }
   }
 

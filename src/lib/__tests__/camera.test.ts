@@ -1,8 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildCameraConstraintCandidates,
+  classifyCameraError,
   detectTrackFacingMode,
+  getCameraUnblockHint,
+  isPermissionDeniedError,
   pickDeviceForFacing,
+  queryCameraPermission,
   startCameraStream,
   stopVideoTracks,
   switchBoothCameraStream,
@@ -406,5 +410,136 @@ describe('camera constraint, facing & switch helpers', () => {
     expect(result?.switchError).toContain('switched back');
     expect(result?.stream.getVideoTracks()).toEqual([recoveredFront]);
     expect(result?.stream.getAudioTracks()).toEqual([liveAudio]);
+  });
+
+  it('startCameraStream short-circuits on video-only NotAllowedError without hammering generic fallback, but still falls back from audio-denied in Duo mode', async () => {
+    const denied = Object.assign(new Error('Permission denied'), {
+      name: 'NotAllowedError',
+    });
+
+    // Solo (video-only): stops after 1 attempt instead of also calling { video: true }
+    const soloGum = vi.fn().mockRejectedValue(denied);
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia: soloGum },
+    });
+    await expect(startCameraStream({ audio: false })).rejects.toThrow(
+      'Permission denied'
+    );
+    expect(soloGum).toHaveBeenCalledTimes(1);
+
+    // Duo (audio + video): audio denied -> falls back to video-only and succeeds
+    const camOnlyStream = makeFakeStream([makeFakeTrack({ kind: 'video' })]);
+    const duoGum = vi
+      .fn()
+      .mockRejectedValueOnce(denied)
+      .mockResolvedValueOnce(camOnlyStream);
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia: duoGum },
+    });
+    await expect(startCameraStream({ audio: true })).resolves.toBe(
+      camOnlyStream
+    );
+    expect(duoGum).toHaveBeenCalledTimes(2);
+    expect(duoGum).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ audio: false })
+    );
+  });
+
+  it('classifyCameraError maps permission, hardware, busy, insecure-context, and unsupported failures', () => {
+    const denied = Object.assign(new Error('Permission denied'), {
+      name: 'NotAllowedError',
+    });
+    expect(isPermissionDeniedError(denied)).toBe(true);
+    expect(classifyCameraError(denied, { isSecureContext: true }).kind).toBe(
+      'permission-denied'
+    );
+
+    expect(
+      classifyCameraError(new Error('Camera access is not supported'), {
+        isSecureContext: false,
+      }).kind
+    ).toBe('insecure-context');
+
+    expect(
+      classifyCameraError(new Error('Camera access is not supported'), {
+        isSecureContext: true,
+      }).kind
+    ).toBe('unsupported');
+
+    expect(
+      classifyCameraError(
+        Object.assign(new Error('Requested device not found'), {
+          name: 'NotFoundError',
+        }),
+        { isSecureContext: true }
+      ).kind
+    ).toBe('not-found');
+
+    expect(
+      classifyCameraError(
+        Object.assign(new Error('Could not start video source'), {
+          name: 'NotReadableError',
+        }),
+        { isSecureContext: true }
+      ).kind
+    ).toBe('in-use');
+  });
+
+  it('getCameraUnblockHint tailors steps by platform and browser', () => {
+    expect(
+      getCameraUnblockHint(
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1'
+      )
+    ).toContain('Website Settings');
+
+    expect(
+      getCameraUnblockHint(
+        'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/126.0.0.0 Mobile Safari/537.36'
+      )
+    ).toContain('Permissions');
+
+    expect(
+      getCameraUnblockHint(
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0'
+      )
+    ).toContain('crossed-out camera');
+
+    expect(
+      getCameraUnblockHint(
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15'
+      )
+    ).toContain('Settings for This Website');
+
+    expect(
+      getCameraUnblockHint(
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/128.0.0.0 Safari/537.36'
+      )
+    ).toContain('reconnect automatically');
+  });
+
+  it('queryCameraPermission returns PermissionStatus when supported and null on failure', async () => {
+    const originalPermissions = navigator.permissions;
+    try {
+      const fakeStatus = { state: 'denied' } as PermissionStatus;
+      Object.defineProperty(navigator, 'permissions', {
+        configurable: true,
+        value: { query: vi.fn(async () => fakeStatus) },
+      });
+      expect(await queryCameraPermission()).toBe(fakeStatus);
+
+      Object.defineProperty(navigator, 'permissions', {
+        configurable: true,
+        value: { query: vi.fn(async () => Promise.reject(new TypeError())) },
+      });
+      expect(await queryCameraPermission()).toBeNull();
+    } finally {
+      Object.defineProperty(navigator, 'permissions', {
+        configurable: true,
+        value: originalPermissions,
+      });
+    }
   });
 });
