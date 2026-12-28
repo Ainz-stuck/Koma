@@ -308,6 +308,62 @@ describe('camera constraint, facing & switch helpers', () => {
     expect(result?.stream.getVideoTracks()).toEqual([usbVideo]);
   });
 
+  it('switchBoothCameraStream rejects wrong-facing default webcam in non-exact fallback so 3-webcam desktop cycles to camera 3 without un-mirroring', async () => {
+    const usbVideo = makeFakeTrack({
+      kind: 'video',
+      deviceId: 'cam-b',
+      label: 'Logitech USB Webcam',
+    });
+    const defaultFrontAgain = makeFakeTrack({
+      kind: 'video',
+      deviceId: 'cam-a',
+      label: 'Integrated Webcam',
+    });
+    const obsVideo = makeFakeTrack({
+      kind: 'video',
+      deviceId: 'cam-c',
+      label: 'OBS Virtual Camera',
+    });
+
+    const desktopDevices = [
+      makeDevice('cam-a', 'Integrated Webcam'),
+      makeDevice('cam-b', 'Logitech USB Webcam'),
+      makeDevice('cam-c', 'OBS Virtual Camera'),
+    ];
+    const getUserMedia = vi
+      .fn()
+      // exact HD + bare exact fail
+      .mockRejectedValueOnce(new Error('OverconstrainedError'))
+      .mockRejectedValueOnce(new Error('OverconstrainedError'))
+      // non-exact returns OS default Integrated Webcam ('user' != 'environment') -> rejected & stopped
+      .mockResolvedValueOnce(makeFakeStream([defaultFrontAgain]))
+      // round-robin pickNextCameraDevice advances cam-b -> cam-c
+      .mockResolvedValueOnce(makeFakeStream([obsVideo]));
+
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getUserMedia,
+        enumerateDevices: vi.fn(async () => desktopDevices),
+      },
+    });
+
+    const result = await switchBoothCameraStream({
+      target: { kind: 'facing', facingMode: 'environment' },
+      prevStream: makeFakeStream([usbVideo]),
+      prevDeviceId: 'cam-b',
+      prevFacingMode: 'user',
+      knownDevices: desktopDevices,
+      wantAudio: false,
+      releaseDelayMs: 0,
+    });
+
+    expect(defaultFrontAgain.stop).toHaveBeenCalledTimes(1);
+    expect(result?.recovered).toBe(false);
+    expect(result?.hintFacing).toBeUndefined();
+    expect(result?.stream.getVideoTracks()).toEqual([obsVideo]);
+  });
+
   it('stopVideoTracks stops video tracks without touching audio tracks', () => {
     const videoTrack = makeFakeTrack({ kind: 'video' });
     const audioTrack = makeFakeTrack({ kind: 'audio' });
@@ -348,7 +404,7 @@ describe('camera constraint, facing & switch helpers', () => {
     });
 
     const result = await switchBoothCameraStream({
-      target: { kind: 'device', deviceId: 'back-1' },
+      target: { kind: 'facing', facingMode: 'environment' },
       prevStream,
       prevDeviceId: 'front-1',
       prevFacingMode: 'user',

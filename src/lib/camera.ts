@@ -403,7 +403,6 @@ export function waitForCameraRelease(ms = 80): Promise<void> {
 
 export type CameraSwitchTarget =
   | { kind: 'default' }
-  | { kind: 'device'; deviceId: string }
   | { kind: 'facing'; facingMode: CameraFacingMode };
 
 export interface SwitchCameraParams {
@@ -477,16 +476,6 @@ export async function switchBoothCameraStream({
     stream: MediaStream;
     hintFacing?: CameraFacingMode;
   }> => {
-    if (target.kind === 'device') {
-      return {
-        stream: await startCameraStream({
-          deviceId: target.deviceId,
-          audio: needAudio,
-          strictTarget: isExplicitSwitch,
-        }),
-      };
-    }
-
     if (target.kind === 'facing') {
       try {
         return {
@@ -535,15 +524,26 @@ export async function switchBoothCameraStream({
             const track = candidate.getVideoTracks()[0];
             const openedId = track?.getSettings?.()?.deviceId;
             const openedFacing = detectTrackFacingMode(track, devices);
-            const confirmedDifferent =
+            const capsFacing =
+              typeof track?.getCapabilities === 'function'
+                ? track.getCapabilities()?.facingMode
+                : undefined;
+            const supportsTargetFacing =
               openedFacing === target.facingMode ||
-              (Boolean(prevDeviceId) &&
-                Boolean(openedId) &&
-                openedId !== prevDeviceId);
+              (Array.isArray(capsFacing) &&
+                capsFacing.includes(target.facingMode));
+            const wrongFacing =
+              openedFacing !== null && openedFacing !== target.facingMode;
+            const confirmedDifferent =
+              !wrongFacing &&
+              (supportsTargetFacing ||
+                (Boolean(prevDeviceId) &&
+                  Boolean(openedId) &&
+                  openedId !== prevDeviceId));
             if (confirmedDifferent) {
               return {
                 stream: candidate,
-                hintFacing: openedFacing ?? target.facingMode,
+                hintFacing: supportsTargetFacing ? target.facingMode : undefined,
               };
             }
             stopMediaStream(candidate);
