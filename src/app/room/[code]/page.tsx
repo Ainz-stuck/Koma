@@ -142,8 +142,7 @@ function DuoRoomInner() {
 
   const {
     localStream,
-    devices,
-    activeDeviceId,
+    hasMultipleCameras,
     facingMode,
     mirror,
     switchingCamera,
@@ -151,7 +150,6 @@ function DuoRoomInner() {
     cameraErrorKind,
     retryBlockedCount,
     switchError,
-    selectDevice,
     flipCamera,
     toggleMirror,
     retryCamera,
@@ -505,9 +503,7 @@ function DuoRoomInner() {
         cameraErrorKind={cameraErrorKind}
         retryBlockedCount={retryBlockedCount}
         switchError={switchError}
-        devices={devices}
-        selectedDeviceId={activeDeviceId}
-        onSelectDevice={selectDevice}
+        hasMultipleCameras={hasMultipleCameras}
         facingMode={facingMode}
         onFlipCamera={flipCamera}
         switchingCamera={switchingCamera}

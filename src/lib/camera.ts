@@ -356,12 +356,25 @@ export function pickDeviceForFacing(
     return primary ?? labeledMatches[0];
   }
 
-  // Fallback for 2-camera devices with empty/generic labels: pick the alternate camera
-  if (devices.length === 2 && candidates.length === 1) {
-    return candidates[0];
-  }
-
+  // Only match cameras explicitly labeled for the requested facing direction
   return null;
+}
+
+/**
+ * Cycles round-robin to the next available camera device (for multi-webcam desktops
+ * or unlabeled devices where facingMode constraints do not apply).
+ */
+export function pickNextCameraDevice(
+  devices: MediaDeviceInfo[],
+  currentDeviceId?: string
+): MediaDeviceInfo | null {
+  const selectable = devices.filter((d) => d.deviceId.length > 0);
+  if (selectable.length < 2) return null;
+
+  const idx = currentDeviceId
+    ? selectable.findIndex((d) => d.deviceId === currentDeviceId)
+    : -1;
+  return selectable[(idx + 1) % selectable.length];
 }
 
 /**
@@ -460,22 +473,30 @@ export async function switchBoothCameraStream({
   // Never re-request microphone on an explicit camera flip (live audio is preserved or toggled lazily via toggleMic).
   const needAudio = wantAudio && !isExplicitSwitch && liveAudioTracks.length === 0;
 
-  const acquire = async (): Promise<MediaStream> => {
+  const acquire = async (): Promise<{
+    stream: MediaStream;
+    hintFacing?: CameraFacingMode;
+  }> => {
     if (target.kind === 'device') {
-      return startCameraStream({
-        deviceId: target.deviceId,
-        audio: needAudio,
-        strictTarget: isExplicitSwitch,
-      });
+      return {
+        stream: await startCameraStream({
+          deviceId: target.deviceId,
+          audio: needAudio,
+          strictTarget: isExplicitSwitch,
+        }),
+      };
     }
 
     if (target.kind === 'facing') {
       try {
-        return await startCameraStream({
-          facingMode: target.facingMode,
-          audio: needAudio,
-          strictTarget: true,
-        });
+        return {
+          stream: await startCameraStream({
+            facingMode: target.facingMode,
+            audio: needAudio,
+            strictTarget: true,
+          }),
+          hintFacing: target.facingMode,
+        };
       } catch (facingErr) {
         const devices =
           knownDevices.length > 0 ? knownDevices : await listVideoDevices();
@@ -486,11 +507,14 @@ export async function switchBoothCameraStream({
         );
         if (matched) {
           try {
-            return await startCameraStream({
-              deviceId: matched.deviceId,
-              audio: needAudio,
-              strictTarget: true,
-            });
+            return {
+              stream: await startCameraStream({
+                deviceId: matched.deviceId,
+                audio: needAudio,
+                strictTarget: true,
+              }),
+              hintFacing: target.facingMode,
+            };
           } catch {
             // Fall through to verified non-exact facingMode attempt below
           }
@@ -503,37 +527,60 @@ export async function switchBoothCameraStream({
           navigator.mediaDevices &&
           typeof navigator.mediaDevices.getUserMedia === 'function'
         ) {
-          const candidate = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: target.facingMode },
-            audio: needAudio,
-          });
-          const track = candidate.getVideoTracks()[0];
-          const openedId = track?.getSettings?.()?.deviceId;
-          const openedFacing = detectTrackFacingMode(track, devices);
-          const confirmedDifferent =
-            openedFacing === target.facingMode ||
-            (Boolean(prevDeviceId) &&
-              Boolean(openedId) &&
-              openedId !== prevDeviceId);
-          if (confirmedDifferent) {
-            return candidate;
+          try {
+            const candidate = await navigator.mediaDevices.getUserMedia({
+              video: { facingMode: target.facingMode },
+              audio: needAudio,
+            });
+            const track = candidate.getVideoTracks()[0];
+            const openedId = track?.getSettings?.()?.deviceId;
+            const openedFacing = detectTrackFacingMode(track, devices);
+            const confirmedDifferent =
+              openedFacing === target.facingMode ||
+              (Boolean(prevDeviceId) &&
+                Boolean(openedId) &&
+                openedId !== prevDeviceId);
+            if (confirmedDifferent) {
+              return {
+                stream: candidate,
+                hintFacing: openedFacing ?? target.facingMode,
+              };
+            }
+            stopMediaStream(candidate);
+          } catch {
+            // Fall through to round-robin desktop camera cycling below
           }
-          stopMediaStream(candidate);
+        }
+
+        // Fallback for multi-webcam desktops (no rear camera): cycle to the next device
+        // without setting hintFacing so front-facing desktop webcams stay mirrored.
+        const nextDevice = pickNextCameraDevice(devices, prevDeviceId);
+        if (nextDevice) {
+          return {
+            stream: await startCameraStream({
+              deviceId: nextDevice.deviceId,
+              audio: needAudio,
+              strictTarget: true,
+            }),
+            hintFacing: undefined,
+          };
         }
 
         throw facingErr;
       }
     }
 
-    return startCameraStream({
-      facingMode: prevFacingMode,
-      audio: needAudio,
-      strictTarget: false,
-    });
+    return {
+      stream: await startCameraStream({
+        facingMode: prevFacingMode,
+        audio: needAudio,
+        strictTarget: false,
+      }),
+    };
   };
 
   try {
-    const opened = await acquire();
+    const { stream: opened, hintFacing } = await acquire();
     if (isCancelled?.()) {
       stopMediaStream(opened);
       return null;
@@ -542,7 +589,7 @@ export async function switchBoothCameraStream({
       stream: combineVideoWithAudio(opened, liveAudioTracks),
       recovered: false,
       switchError: null,
-      hintFacing: target.kind === 'facing' ? target.facingMode : undefined,
+      hintFacing,
     };
   } catch (err) {
     if (isCancelled?.()) return null;

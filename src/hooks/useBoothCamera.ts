@@ -42,11 +42,8 @@ export function useBoothCamera({
 }: UseBoothCameraOptions) {
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
-  const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
+  const [hasMultipleCameras, setHasMultipleCameras] = useState<boolean>(false);
   const devicesRef = useRef<MediaDeviceInfo[]>([]);
-  const [activeDeviceId, setActiveDeviceId] = useState<string | undefined>(
-    undefined
-  );
   const [facingMode, setFacingMode] = useState<CameraFacingMode>('user');
   const activeSnapshotRef = useRef<ActiveSnapshot>({ facingMode: 'user' });
   const [mirror, setMirror] = useState<boolean>(true);
@@ -104,7 +101,7 @@ export function useBoothCamera({
     const handleDeviceChange = () => {
       void listVideoDevices().then((list) => {
         devicesRef.current = list;
-        setDevices(list);
+        setHasMultipleCameras(list.length > 1);
       });
     };
     navigator.mediaDevices.addEventListener('devicechange', handleDeviceChange);
@@ -288,7 +285,7 @@ export function useBoothCamera({
         const videoDevices = await listVideoDevices();
         if (cancelled) return;
         devicesRef.current = videoDevices;
-        setDevices(videoDevices);
+        setHasMultipleCameras(videoDevices.length > 1);
 
         const activeTrack = result.stream.getVideoTracks()[0];
         const activeId = activeTrack?.getSettings()?.deviceId;
@@ -297,7 +294,6 @@ export function useBoothCamera({
           result.hintFacing ??
           prevSnapshot.facingMode;
 
-        setActiveDeviceId(activeId);
         setFacingMode(resolvedFacing);
         activeSnapshotRef.current = {
           deviceId: activeId,
@@ -356,20 +352,6 @@ export function useBoothCamera({
     };
   }, [clearSwitchErrorTimer]);
 
-  const selectDevice = useCallback(
-    (deviceId: string) => {
-      if (!deviceId || switchingCamera) return;
-      if (deviceId === activeSnapshotRef.current.deviceId) return;
-      setRequest((prev) => ({
-        target: { kind: 'device', deviceId },
-        seq: prev.seq + 1,
-        forcePrompt: false,
-        manualRetry: false,
-      }));
-    },
-    [switchingCamera]
-  );
-
   const flipCamera = useCallback(() => {
     if (switchingCamera) return;
     const nextFacing: CameraFacingMode =
@@ -403,8 +385,7 @@ export function useBoothCamera({
 
   return {
     localStream,
-    devices,
-    activeDeviceId,
+    hasMultipleCameras,
     facingMode,
     mirror,
     switchingCamera,
@@ -412,7 +393,6 @@ export function useBoothCamera({
     cameraErrorKind,
     retryBlockedCount,
     switchError,
-    selectDevice,
     flipCamera,
     toggleMirror,
     retryCamera,

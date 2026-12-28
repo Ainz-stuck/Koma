@@ -6,6 +6,7 @@ import {
   getCameraUnblockHint,
   isPermissionDeniedError,
   pickDeviceForFacing,
+  pickNextCameraDevice,
   queryCameraPermission,
   startCameraStream,
   stopVideoTracks,
@@ -250,11 +251,61 @@ describe('camera constraint, facing & switch helpers', () => {
     );
   });
 
-  it('pickDeviceForFacing falls back to the alternate camera on unlabeled 2-camera devices', () => {
-    const devices = [makeDevice('cam-a', ''), makeDevice('cam-b', '')];
-    expect(pickDeviceForFacing(devices, 'environment', 'cam-a')?.deviceId).toBe(
-      'cam-b'
-    );
+  it('pickNextCameraDevice cycles round-robin across 2+ cameras and ignores empty stubs', () => {
+    const threeCams = [
+      makeDevice('cam-a', 'Built-in Webcam'),
+      makeDevice('', ''),
+      makeDevice('cam-b', 'Logitech USB'),
+      makeDevice('cam-c', 'OBS Virtual Camera'),
+    ];
+    expect(pickNextCameraDevice(threeCams, 'cam-a')?.deviceId).toBe('cam-b');
+    expect(pickNextCameraDevice(threeCams, 'cam-b')?.deviceId).toBe('cam-c');
+    expect(pickNextCameraDevice(threeCams, 'cam-c')?.deviceId).toBe('cam-a');
+    expect(pickNextCameraDevice([makeDevice('cam-only', 'Built-in')], 'cam-only')).toBeNull();
+  });
+
+  it('switchBoothCameraStream cycles desktop webcams round-robin without falsely setting hintFacing to environment', async () => {
+    const oldVideo = makeFakeTrack({ kind: 'video', deviceId: 'cam-a' });
+    const usbVideo = makeFakeTrack({
+      kind: 'video',
+      deviceId: 'cam-b',
+      label: 'Logitech USB Webcam',
+    });
+    const getUserMedia = vi
+      .fn()
+      // exact HD + bare exact + non-exact facingMode fail/stay on cam-a
+      .mockRejectedValueOnce(new Error('OverconstrainedError'))
+      .mockRejectedValueOnce(new Error('OverconstrainedError'))
+      .mockRejectedValueOnce(new Error('OverconstrainedError'))
+      // round-robin deviceId switch opens Logitech USB
+      .mockResolvedValueOnce(makeFakeStream([usbVideo]));
+
+    const desktopDevices = [
+      makeDevice('cam-a', 'Integrated Webcam'),
+      makeDevice('cam-b', 'Logitech USB Webcam'),
+      makeDevice('cam-c', 'OBS Virtual Camera'),
+    ];
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getUserMedia,
+        enumerateDevices: vi.fn(async () => desktopDevices),
+      },
+    });
+
+    const result = await switchBoothCameraStream({
+      target: { kind: 'facing', facingMode: 'environment' },
+      prevStream: makeFakeStream([oldVideo]),
+      prevDeviceId: 'cam-a',
+      prevFacingMode: 'user',
+      knownDevices: desktopDevices,
+      wantAudio: false,
+      releaseDelayMs: 0,
+    });
+
+    expect(result?.recovered).toBe(false);
+    expect(result?.hintFacing).toBeUndefined();
+    expect(result?.stream.getVideoTracks()).toEqual([usbVideo]);
   });
 
   it('stopVideoTracks stops video tracks without touching audio tracks', () => {

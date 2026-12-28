@@ -75,9 +75,7 @@ export interface BoothLobbyProps {
   cameraErrorKind?: CameraErrorKind | null;
   retryBlockedCount?: number;
   switchError?: string | null;
-  devices: MediaDeviceInfo[];
-  selectedDeviceId?: string;
-  onSelectDevice: (deviceId: string) => void;
+  hasMultipleCameras?: boolean;
   facingMode?: CameraFacingMode;
   onFlipCamera?: () => void;
   switchingCamera?: boolean;
@@ -132,9 +130,7 @@ export function BoothLobby({
   cameraErrorKind = null,
   retryBlockedCount = 0,
   switchError,
-  devices,
-  selectedDeviceId,
-  onSelectDevice,
+  hasMultipleCameras = false,
   facingMode = 'user',
   onFlipCamera,
   switchingCamera = false,
@@ -192,15 +188,10 @@ export function BoothLobby({
     return () => mq.removeEventListener?.('change', sync);
   }, []);
 
-  const selectableDevices = useMemo(
-    () => devices.filter((device) => device.deviceId.length > 0),
-    [devices]
-  );
-
   const showFlipCamera =
     Boolean(localStream) &&
     Boolean(onFlipCamera) &&
-    (selectableDevices.length > 1 || devices.length > 1 || isCoarsePointer);
+    (hasMultipleCameras || isCoarsePointer);
 
   const closeQr = useCallback(() => setQrOpen(false), []);
   useFocusTrap(qrPopoverRef, qrOpen, {
@@ -840,7 +831,7 @@ export function BoothLobby({
               </div>
             </div>
 
-            {/* Camera toolbar: Mirror + Device selector + AI status */}
+            {/* Camera toolbar: Mirror + One-tap camera switch + AI status */}
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-[#F5F5F7]/80">
               <div className="flex flex-wrap items-center gap-2">
                 <button
@@ -890,26 +881,6 @@ export function BoothLobby({
                           : 'Back Cam'}
                     </span>
                   </button>
-                )}
-
-                {selectableDevices.length > 0 && (
-                  <select
-                    aria-label="Select camera"
-                    value={selectedDeviceId || ''}
-                    disabled={switchingCamera}
-                    onChange={(e) => onSelectDevice(e.target.value)}
-                    className="max-w-[155px] truncate rounded-full border border-white/15 bg-white/[0.08] px-3 py-1.5 text-xs text-[#F5F5F7] transition-colors duration-300 ease-spring focus:border-[#F25C4B] focus:outline-none disabled:cursor-wait disabled:opacity-60 sm:max-w-[210px] sm:px-3.5"
-                  >
-                    {selectableDevices.map((device, idx) => (
-                      <option
-                        key={device.deviceId}
-                        value={device.deviceId}
-                        className="bg-darkroom text-[#F5F5F7]"
-                      >
-                        {device.label || `Camera ${idx + 1}`}
-                      </option>
-                    ))}
-                  </select>
                 )}
               </div>
 
