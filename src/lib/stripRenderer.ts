@@ -610,16 +610,18 @@ function drawNewspaperPressChrome(
 
   ctx.save();
 
-  // Solid archival backing plates keep broadsheet typography legible over patterned frame packs (e.g. Cherry Check)
+  // Solid archival backing plates keep broadsheet typography legible over patterned frame packs without clipping 35mm sprocket rails
   if (theme.pattern !== 'solid') {
+    const plateX = leftX - 8;
+    const plateW = innerW + 16;
     ctx.fillStyle = paperBg;
-    ctx.fillRect(leftX - 24, 56, innerW + 48, 396);
-    ctx.fillRect(leftX - 24, 2002, innerW + 48, 314);
+    ctx.fillRect(plateX, 56, plateW, 396);
+    ctx.fillRect(plateX, 2002, plateW, 314);
     ctx.strokeStyle = theme.borderColor;
     ctx.globalAlpha = 0.55;
     ctx.lineWidth = 2;
-    ctx.strokeRect(leftX - 24, 56, innerW + 48, 396);
-    ctx.strokeRect(leftX - 24, 2002, innerW + 48, 314);
+    ctx.strokeRect(plateX, 56, plateW, 396);
+    ctx.strokeRect(plateX, 2002, plateW, 314);
     ctx.globalAlpha = 1;
   }
 

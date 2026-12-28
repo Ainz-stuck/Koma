@@ -172,11 +172,7 @@ export function useBoothCamera({
           facingMode: resolvedFacing,
         };
 
-        if (
-          isExplicitSwitch &&
-          !result.recovered &&
-          resolvedFacing !== prevSnapshot.facingMode
-        ) {
+        if (!result.recovered && resolvedFacing !== prevSnapshot.facingMode) {
           const nextMirror = resolvedFacing !== 'environment';
           setMirror(nextMirror);
           onMirrorChangeRef.current?.(nextMirror);
