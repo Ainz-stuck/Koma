@@ -56,13 +56,9 @@ import {
   IslandLink,
   Reveal,
 } from '@/components/ui/StudioPrimitives';
+import { useBoothCamera } from '@/hooks/useBoothCamera';
 import { useMediaPipeHandles } from '@/hooks/useBoothVision';
 import { useDuoRoom } from '@/hooks/useDuoRoom';
-import {
-  listVideoDevices,
-  startCameraStream,
-  stopMediaStream,
-} from '@/lib/camera';
 import { BOOTH_STYLES, getBoothStyleById } from '@/lib/presets';
 import {
   readUserProfile,
@@ -134,20 +130,37 @@ function DuoRoomInner() {
   const roomCodeRef = useRef<string | null>(null);
   roomCodeRef.current = room?.code ?? null;
 
-  // Local camera state (separate user-selected device from auto-detected active device to avoid double-start)
-  const [localStream, setLocalStream] = useState<MediaStream | null>(null);
-  const localStreamRef = useRef<MediaStream | null>(null);
   const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
-  const [cameraError, setCameraError] = useState<string | null>(null);
-  const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
-  const [requestedDeviceId, setRequestedDeviceId] = useState<
-    string | undefined
-  >(undefined);
-  const [activeDeviceId, setActiveDeviceId] = useState<string | undefined>(
-    undefined
+  const hasRoom = Boolean(room);
+
+  const handleMirrorSync = useCallback(
+    (mirrored: boolean) => {
+      updateProfile({ mirrored });
+    },
+    [updateProfile]
   );
-  const [mirror, setMirror] = useState<boolean>(true);
-  const [cameraAttempt, setCameraAttempt] = useState<number>(0);
+
+  const {
+    localStream,
+    devices,
+    activeDeviceId,
+    facingMode,
+    mirror,
+    switchingCamera,
+    cameraError,
+    switchError,
+    selectDevice,
+    flipCamera,
+    toggleMirror,
+    retryCamera,
+  } = useBoothCamera({
+    enabled: hasRoom,
+    audio: true,
+    fallbackErrorMessage:
+      'Camera access was denied. Enable camera permissions to enter the Duo booth.',
+    onStreamChange: attachLocalStream,
+    onMirrorChange: handleMirrorSync,
+  });
 
   // Local Name & City identity (hydrated from localStorage + debounced room sync)
   const [profile, setProfile] = useState<UserProfile>({ name: '', city: '' });
@@ -186,14 +199,6 @@ function DuoRoomInner() {
     },
     [updateProfile]
   );
-
-  const handleToggleMirror = useCallback(() => {
-    setMirror((prev) => {
-      const next = !prev;
-      updateProfile({ mirrored: next });
-      return next;
-    });
-  }, [updateProfile]);
 
   const handleToggleReady = useCallback(
     (ready: boolean) => {
@@ -312,64 +317,11 @@ function DuoRoomInner() {
     sendEditorPatch,
   ]);
 
-  // Start local camera + optional mic only once room exists (never prompt on invalid/full room errors)
-  const hasRoom = Boolean(room);
-
-  useEffect(() => {
-    if (!hasRoom) {
-      if (localStreamRef.current) {
-        attachLocalStream(null);
-        stopMediaStream(localStreamRef.current);
-        localStreamRef.current = null;
-        setLocalStream(null);
-      }
-      return;
-    }
-
-    let cancelled = false;
-    setCameraError(null);
-
-    startCameraStream({ deviceId: requestedDeviceId, audio: true })
-      .then(async (stream) => {
-        if (cancelled) {
-          stopMediaStream(stream);
-          return;
-        }
-        if (localStreamRef.current && localStreamRef.current !== stream) {
-          stopMediaStream(localStreamRef.current);
-        }
-        localStreamRef.current = stream;
-        setLocalStream(stream);
-        attachLocalStream(stream);
-
-        const videoDevices = await listVideoDevices();
-        if (!cancelled) {
-          setDevices(videoDevices);
-          const activeTrack = stream.getVideoTracks()[0];
-          const activeId = activeTrack?.getSettings()?.deviceId;
-          if (activeId) setActiveDeviceId(activeId);
-        }
-      })
-      .catch((err: unknown) => {
-        if (cancelled) return;
-        const message =
-          err instanceof Error
-            ? err.message
-            : 'Camera access was denied. Enable camera permissions to enter the Duo booth.';
-        setCameraError(message);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [hasRoom, requestedDeviceId, cameraAttempt, attachLocalStream]);
-
   // Disable local video track outside lobby/shooting so camera isn't streamed unnecessarily while voice chat stays live
   const needsCameraVideo = room?.phase === 'lobby' || room?.phase === 'shooting';
   useEffect(() => {
-    const stream = localStreamRef.current;
-    if (!stream) return;
-    for (const track of stream.getVideoTracks()) {
+    if (!localStream) return;
+    for (const track of localStream.getVideoTracks()) {
       track.enabled = Boolean(needsCameraVideo);
     }
   }, [needsCameraVideo, localStream]);
@@ -391,20 +343,15 @@ function DuoRoomInner() {
     }
   }, [playHiddenRemoteAudio, remoteStream, room?.phase]);
 
-  // Clean up media stream and profile debounce on unmount
+  // Clean up profile debounce on unmount (camera stream is torn down by useBoothCamera)
   useEffect(() => {
     return () => {
       if (profileSyncTimerRef.current !== null) {
         window.clearTimeout(profileSyncTimerRef.current);
         profileSyncTimerRef.current = null;
       }
-      attachLocalStream(null);
-      if (localStreamRef.current) {
-        stopMediaStream(localStreamRef.current);
-        localStreamRef.current = null;
-      }
     };
-  }, [attachLocalStream]);
+  }, []);
 
   // Lazy-load AI background segmenter & AR FaceLandmarker only when enabled in lobby/shooting
   const needSegmenter = Boolean(
@@ -553,12 +500,16 @@ function DuoRoomInner() {
         onUpdateSettings={handleUpdateSettings}
         localStream={localStream}
         cameraError={cameraError}
+        switchError={switchError}
         devices={devices}
-        selectedDeviceId={requestedDeviceId ?? activeDeviceId}
-        onSelectDevice={(id) => setRequestedDeviceId(id)}
-        onRetryCamera={() => setCameraAttempt((n) => n + 1)}
+        selectedDeviceId={activeDeviceId}
+        onSelectDevice={selectDevice}
+        facingMode={facingMode}
+        onFlipCamera={flipCamera}
+        switchingCamera={switchingCamera}
+        onRetryCamera={retryCamera}
         mirror={mirror}
-        onToggleMirror={handleToggleMirror}
+        onToggleMirror={toggleMirror}
         segmenter={segmenter}
         segmenterStatus={segmenterStatus}
         userName={profile.name}

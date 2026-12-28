@@ -1,6 +1,11 @@
+export type CameraFacingMode = 'user' | 'environment';
+
 export interface CameraStreamOptions {
   deviceId?: string;
+  facingMode?: CameraFacingMode;
   audio?: boolean;
+  /** When true (explicit camera switch), avoid silently falling back to an unrelated default camera. */
+  strictTarget?: boolean;
 }
 
 export interface CaptureFrameOptions {
@@ -10,6 +15,10 @@ export interface CaptureFrameOptions {
   filterCss?: string;
   quality?: number;
 }
+
+const BACK_CAMERA_RE = /\b(back|rear|environment|world|external)\b/i;
+const FRONT_CAMERA_RE = /\b(front|user|selfie|facetime|integrated)\b/i;
+const SECONDARY_LENS_RE = /\b(macro|depth|tele|telephoto|ultra|ir|infrared|mono|tof)\b/i;
 
 /**
  * Enumerates available video input devices. Returns [] on SSR or unsupported browsers.
@@ -31,8 +40,79 @@ export async function listVideoDevices(): Promise<MediaDeviceInfo[]> {
 }
 
 /**
+ * Builds ordered getUserMedia constraint candidates for either initial startup
+ * or a strict user-initiated camera switch.
+ */
+export function buildCameraConstraintCandidates(
+  opts: CameraStreamOptions = {}
+): MediaStreamConstraints[] {
+  const wantAudio = Boolean(opts.audio);
+  const strict = Boolean(opts.strictTarget);
+  const facing: CameraFacingMode = opts.facingMode ?? 'user';
+  const videoBase: MediaTrackConstraints = {
+    width: { ideal: 1280 },
+    height: { ideal: 960 },
+  };
+
+  const candidates: MediaStreamConstraints[] = [];
+
+  if (opts.deviceId) {
+    const exactId = { deviceId: { exact: opts.deviceId } };
+    candidates.push({ video: { ...videoBase, ...exactId }, audio: wantAudio });
+    candidates.push({ video: exactId, audio: wantAudio });
+
+    if (wantAudio) {
+      candidates.push({ video: { ...videoBase, ...exactId }, audio: false });
+      candidates.push({ video: exactId, audio: false });
+    }
+
+    if (!strict) {
+      candidates.push({
+        video: { ...videoBase, deviceId: { ideal: opts.deviceId } },
+        audio: false,
+      });
+      candidates.push({ video: true, audio: false });
+    }
+    return candidates;
+  }
+
+  if (strict) {
+    const exactFacing = { facingMode: { exact: facing } };
+    candidates.push({
+      video: { ...videoBase, ...exactFacing },
+      audio: wantAudio,
+    });
+    candidates.push({ video: exactFacing, audio: wantAudio });
+
+    if (wantAudio) {
+      candidates.push({
+        video: { ...videoBase, ...exactFacing },
+        audio: false,
+      });
+      candidates.push({ video: exactFacing, audio: false });
+    }
+    return candidates;
+  }
+
+  candidates.push({
+    video: { ...videoBase, facingMode: facing },
+    audio: wantAudio,
+  });
+
+  if (wantAudio) {
+    candidates.push({
+      video: { ...videoBase, facingMode: facing },
+      audio: false,
+    });
+  }
+
+  candidates.push({ video: true, audio: false });
+  return candidates;
+}
+
+/**
  * Starts a local camera MediaStream targeting ideal 1280x960 with graceful fallbacks
- * if exact device constraints or audio capture fail.
+ * while honoring explicit camera targets when strictTarget is set.
  */
 export async function startCameraStream(
   opts: CameraStreamOptions = {}
@@ -45,40 +125,7 @@ export async function startCameraStream(
     throw new Error('Camera access is not supported in this browser.');
   }
 
-  const wantAudio = Boolean(opts.audio);
-  const videoBase: MediaTrackConstraints = {
-    width: { ideal: 1280 },
-    height: { ideal: 960 },
-  };
-
-  const candidates: MediaStreamConstraints[] = [];
-
-  if (opts.deviceId) {
-    candidates.push({
-      video: { ...videoBase, deviceId: { exact: opts.deviceId } },
-      audio: wantAudio,
-    });
-    candidates.push({
-      video: { ...videoBase, deviceId: { ideal: opts.deviceId } },
-      audio: wantAudio,
-    });
-  } else {
-    candidates.push({
-      video: { ...videoBase, facingMode: 'user' },
-      audio: wantAudio,
-    });
-  }
-
-  if (wantAudio) {
-    candidates.push({
-      video: opts.deviceId
-        ? { ...videoBase, deviceId: { ideal: opts.deviceId } }
-        : { ...videoBase, facingMode: 'user' },
-      audio: false,
-    });
-  }
-
-  candidates.push({ video: true, audio: false });
+  const candidates = buildCameraConstraintCandidates(opts);
 
   let lastError: unknown;
   for (const constraints of candidates) {
@@ -92,6 +139,88 @@ export async function startCameraStream(
   throw lastError instanceof Error
     ? lastError
     : new Error('Unable to start camera stream.');
+}
+
+/**
+ * Detects whether an active video track is front-facing ('user') or rear-facing ('environment').
+ */
+export function detectTrackFacingMode(
+  track: MediaStreamTrack | null | undefined,
+  devices: MediaDeviceInfo[] = []
+): CameraFacingMode | null {
+  if (!track) return null;
+
+  const settings =
+    typeof track.getSettings === 'function' ? track.getSettings() : undefined;
+  const rawFacing = settings?.facingMode;
+  if (rawFacing === 'environment' || rawFacing === 'user') {
+    return rawFacing;
+  }
+
+  const deviceLabel = settings?.deviceId
+    ? devices.find((d) => d.deviceId === settings.deviceId)?.label
+    : undefined;
+  const label = `${track.label || ''} ${deviceLabel || ''}`.trim();
+  if (!label) return null;
+
+  if (BACK_CAMERA_RE.test(label)) return 'environment';
+  if (FRONT_CAMERA_RE.test(label)) return 'user';
+  return null;
+}
+
+/**
+ * Picks the best available camera matching the requested facing mode,
+ * preferring primary lenses over macro/depth/telephoto sensors on multi-lens phones.
+ */
+export function pickDeviceForFacing(
+  devices: MediaDeviceInfo[],
+  target: CameraFacingMode,
+  excludeDeviceId?: string
+): MediaDeviceInfo | null {
+  const candidates = devices.filter(
+    (d) => d.deviceId && d.deviceId !== excludeDeviceId
+  );
+  if (candidates.length === 0) return null;
+
+  const re = target === 'environment' ? BACK_CAMERA_RE : FRONT_CAMERA_RE;
+  const labeledMatches = candidates.filter((d) => re.test(d.label || ''));
+  if (labeledMatches.length > 0) {
+    const primary = labeledMatches.find(
+      (d) => !SECONDARY_LENS_RE.test(d.label || '')
+    );
+    return primary ?? labeledMatches[0];
+  }
+
+  // Fallback for 2-camera devices with empty/generic labels: pick the alternate camera
+  if (devices.length === 2 && candidates.length === 1) {
+    return candidates[0];
+  }
+
+  return null;
+}
+
+/**
+ * Stops only video tracks in a stream (preserving live audio tracks during Duo camera switches).
+ */
+export function stopVideoTracks(stream: MediaStream | null): void {
+  if (!stream) return;
+  for (const track of stream.getVideoTracks()) {
+    try {
+      track.stop();
+    } catch {
+      // Ignore tracks already ended by the browser
+    }
+  }
+}
+
+/**
+ * Brief delay after stopping mobile video tracks so the OS camera HAL releases the sensor
+ * before opening the opposite lens.
+ */
+export function waitForCameraRelease(ms = 80): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
 }
 
 /**

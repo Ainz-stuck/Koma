@@ -35,6 +35,7 @@ import {
 } from '@/components/ui/StudioPrimitives';
 import { useLiveCanvasPreview } from '@/hooks/useBoothVision';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
+import type { CameraFacingMode } from '@/lib/camera';
 import {
   FACE_PROPS,
   POSE_GUIDES,
@@ -66,9 +67,13 @@ export interface BoothLobbyProps {
   onUpdateSettings: (partial: Partial<BoothSettings>) => void;
   localStream: MediaStream | null;
   cameraError?: string | null;
+  switchError?: string | null;
   devices: MediaDeviceInfo[];
   selectedDeviceId?: string;
   onSelectDevice: (deviceId: string) => void;
+  facingMode?: CameraFacingMode;
+  onFlipCamera?: () => void;
+  switchingCamera?: boolean;
   onRetryCamera?: () => void;
   mirror: boolean;
   onToggleMirror: () => void;
@@ -117,9 +122,13 @@ export function BoothLobby({
   onUpdateSettings,
   localStream,
   cameraError,
+  switchError,
   devices,
   selectedDeviceId,
   onSelectDevice,
+  facingMode = 'user',
+  onFlipCamera,
+  switchingCamera = false,
   onRetryCamera,
   mirror,
   onToggleMirror,
@@ -155,6 +164,23 @@ export function BoothLobby({
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'setup' | 'look' | 'tag'>('setup');
   const [liveStatus, setLiveStatus] = useState<string>('');
+  const [isCoarsePointer, setIsCoarsePointer] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return;
+    }
+    const mq = window.matchMedia('(pointer: coarse)');
+    const sync = () => setIsCoarsePointer(mq.matches);
+    sync();
+    mq.addEventListener?.('change', sync);
+    return () => mq.removeEventListener?.('change', sync);
+  }, []);
+
+  const showFlipCamera =
+    Boolean(localStream) &&
+    Boolean(onFlipCamera) &&
+    (devices.length > 1 || isCoarsePointer);
 
   const closeQr = useCallback(() => setQrOpen(false), []);
   useFocusTrap(qrPopoverRef, qrOpen, {
@@ -755,12 +781,48 @@ export function BoothLobby({
                   <span>{mirror ? 'Mirrored' : 'Normal'}</span>
                 </button>
 
+                {showFlipCamera && (
+                  <button
+                    type="button"
+                    onClick={onFlipCamera}
+                    disabled={switchingCamera}
+                    aria-label={
+                      facingMode === 'environment'
+                        ? 'Switch to front camera'
+                        : 'Switch to back camera'
+                    }
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 font-medium whitespace-nowrap transition-[transform,background-color,color,opacity] duration-300 ease-spring active:scale-[0.98] disabled:cursor-wait disabled:opacity-60 ${
+                      facingMode === 'environment'
+                        ? 'border-white/25 bg-white/15 text-[#F5F5F7]'
+                        : 'border-white/15 bg-white/8 text-[#F5F5F7]/85 hover:bg-white/15 hover:text-[#F5F5F7]'
+                    }`}
+                  >
+                    {switchingCamera ? (
+                      <CircleNotch
+                        size={15}
+                        weight="light"
+                        className="animate-spin"
+                      />
+                    ) : (
+                      <ArrowsClockwise size={15} weight="light" />
+                    )}
+                    <span>
+                      {switchingCamera
+                        ? 'Switching…'
+                        : facingMode === 'environment'
+                          ? 'Front Cam'
+                          : 'Back Cam'}
+                    </span>
+                  </button>
+                )}
+
                 {devices.length > 0 && (
                   <select
                     aria-label="Select camera"
                     value={selectedDeviceId || ''}
+                    disabled={switchingCamera}
                     onChange={(e) => onSelectDevice(e.target.value)}
-                    className="max-w-[155px] truncate rounded-full border border-white/15 bg-white/[0.08] px-3 py-1.5 text-xs text-[#F5F5F7] transition-colors duration-300 ease-spring focus:border-[#F25C4B] focus:outline-none sm:max-w-[210px] sm:px-3.5"
+                    className="max-w-[155px] truncate rounded-full border border-white/15 bg-white/[0.08] px-3 py-1.5 text-xs text-[#F5F5F7] transition-colors duration-300 ease-spring focus:border-[#F25C4B] focus:outline-none disabled:cursor-wait disabled:opacity-60 sm:max-w-[210px] sm:px-3.5"
                   >
                     {devices.map((device, idx) => (
                       <option
@@ -843,6 +905,16 @@ export function BoothLobby({
                 )}
               </div>
             </div>
+
+            {switchError && (
+              <p
+                role="status"
+                aria-live="polite"
+                className="mt-2 rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-200"
+              >
+                {switchError}
+              </p>
+            )}
           </BezelCard>
 
           {/* Primary Shutter Action Row */}

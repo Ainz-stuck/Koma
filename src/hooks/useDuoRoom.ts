@@ -361,24 +361,31 @@ export function useDuoRoom(): UseDuoRoomReturn {
       audioTrack.enabled = micEnabledRef.current;
     }
 
-    const videoSender =
-      videoSenderRef.current ??
-      pc.getSenders().find((s) => s.track?.kind === 'video') ??
-      null;
+    const findSender = (kind: 'video' | 'audio'): RTCRtpSender | null => {
+      const senders = pc.getSenders();
+      const byTrack = senders.find((s) => s.track?.kind === kind);
+      if (byTrack) return byTrack;
+      if (typeof pc.getTransceivers === 'function') {
+        const transceiver = pc
+          .getTransceivers()
+          .find((t) => t.receiver.track?.kind === kind);
+        if (transceiver?.sender) return transceiver.sender;
+      }
+      return null;
+    };
+
+    const videoSender = videoSenderRef.current ?? findSender('video');
     if (videoSender) {
       videoSenderRef.current = videoSender;
-      void videoSender.replaceTrack(videoTrack);
+      void videoSender.replaceTrack(videoTrack).catch(() => {});
     } else if (videoTrack && stream) {
       videoSenderRef.current = pc.addTrack(videoTrack, stream);
     }
 
-    const audioSender =
-      audioSenderRef.current ??
-      pc.getSenders().find((s) => s.track?.kind === 'audio') ??
-      null;
+    const audioSender = audioSenderRef.current ?? findSender('audio');
     if (audioSender) {
       audioSenderRef.current = audioSender;
-      void audioSender.replaceTrack(audioTrack);
+      void audioSender.replaceTrack(audioTrack).catch(() => {});
     } else if (audioTrack) {
       audioSenderRef.current = pc.addTrack(
         audioTrack,

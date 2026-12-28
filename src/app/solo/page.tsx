@@ -53,12 +53,8 @@ import {
   IslandLink,
   Reveal,
 } from '@/components/ui/StudioPrimitives';
+import { useBoothCamera } from '@/hooks/useBoothCamera';
 import { useMediaPipeHandles } from '@/hooks/useBoothVision';
-import {
-  listVideoDevices,
-  startCameraStream,
-  stopMediaStream,
-} from '@/lib/camera';
 import { getStrip } from '@/lib/galleryDb';
 import { BOOTH_STYLES, getBoothStyleById } from '@/lib/presets';
 import {
@@ -138,19 +134,30 @@ function SoloBoothInner() {
   );
   const [savedNotFound, setSavedNotFound] = useState<boolean>(false);
 
-  // Local camera state (separate user-selected device from auto-detected active device to avoid double-start)
-  const [localStream, setLocalStream] = useState<MediaStream | null>(null);
-  const localStreamRef = useRef<MediaStream | null>(null);
-  const [cameraError, setCameraError] = useState<string | null>(null);
-  const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
-  const [requestedDeviceId, setRequestedDeviceId] = useState<
-    string | undefined
-  >(undefined);
-  const [activeDeviceId, setActiveDeviceId] = useState<string | undefined>(
-    undefined
-  );
-  const [mirror, setMirror] = useState<boolean>(true);
-  const [cameraAttempt, setCameraAttempt] = useState<number>(0);
+  // Camera lifecycle: active only during camera lobby & shooting
+  const needCamera =
+    !loadingSaved &&
+    !savedNotFound &&
+    !uploadMode &&
+    (phase === 'lobby' || phase === 'shooting');
+
+  const {
+    localStream,
+    devices,
+    activeDeviceId,
+    facingMode,
+    mirror,
+    switchingCamera,
+    cameraError,
+    switchError,
+    selectDevice,
+    flipCamera,
+    toggleMirror,
+    retryCamera,
+  } = useBoothCamera({
+    enabled: needCamera,
+    audio: false,
+  });
 
   // Local Name & City identity (hydrated from localStorage on client)
   const [profile, setProfile] = useState<UserProfile>({ name: '', city: '' });
@@ -216,70 +223,6 @@ function SoloBoothInner() {
       cancelled = true;
     };
   }, [editIdParam]);
-
-  // Camera lifecycle: active only during camera lobby & shooting
-  const needCamera =
-    !loadingSaved &&
-    !savedNotFound &&
-    !uploadMode &&
-    (phase === 'lobby' || phase === 'shooting');
-
-  useEffect(() => {
-    if (!needCamera) {
-      if (localStreamRef.current) {
-        stopMediaStream(localStreamRef.current);
-        localStreamRef.current = null;
-        setLocalStream(null);
-      }
-      return;
-    }
-
-    let cancelled = false;
-    setCameraError(null);
-
-    startCameraStream({ deviceId: requestedDeviceId, audio: false })
-      .then(async (stream) => {
-        if (cancelled) {
-          stopMediaStream(stream);
-          return;
-        }
-        if (localStreamRef.current && localStreamRef.current !== stream) {
-          stopMediaStream(localStreamRef.current);
-        }
-        localStreamRef.current = stream;
-        setLocalStream(stream);
-
-        const videoDevices = await listVideoDevices();
-        if (!cancelled) {
-          setDevices(videoDevices);
-          const activeTrack = stream.getVideoTracks()[0];
-          const activeId = activeTrack?.getSettings()?.deviceId;
-          if (activeId) setActiveDeviceId(activeId);
-        }
-      })
-      .catch((err: unknown) => {
-        if (cancelled) return;
-        const message =
-          err instanceof Error
-            ? err.message
-            : 'Camera access was denied. Check browser permissions or upload photos instead.';
-        setCameraError(message);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [needCamera, requestedDeviceId, cameraAttempt]);
-
-  // Ensure camera is fully torn down on unmount
-  useEffect(() => {
-    return () => {
-      if (localStreamRef.current) {
-        stopMediaStream(localStreamRef.current);
-        localStreamRef.current = null;
-      }
-    };
-  }, []);
 
   // Lazy-load MediaPipe SelfieSegmenter and FaceLandmarker only when enabled
   const needSegmenter =
@@ -519,12 +462,16 @@ function SoloBoothInner() {
         onUpdateSettings={handleUpdateSettings}
         localStream={localStream}
         cameraError={cameraError}
+        switchError={switchError}
         devices={devices}
-        selectedDeviceId={requestedDeviceId ?? activeDeviceId}
-        onSelectDevice={(id) => setRequestedDeviceId(id)}
-        onRetryCamera={() => setCameraAttempt((n) => n + 1)}
+        selectedDeviceId={activeDeviceId}
+        onSelectDevice={selectDevice}
+        facingMode={facingMode}
+        onFlipCamera={flipCamera}
+        switchingCamera={switchingCamera}
+        onRetryCamera={retryCamera}
         mirror={mirror}
-        onToggleMirror={() => setMirror((m) => !m)}
+        onToggleMirror={toggleMirror}
         segmenter={segmenter}
         segmenterStatus={segmenterStatus}
         userName={profile.name}
