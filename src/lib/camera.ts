@@ -10,8 +10,22 @@ export type CameraErrorKind =
 
 export interface ClassifiedCameraError {
   kind: CameraErrorKind;
-  title: string;
   message: string;
+}
+
+const CAMERA_ERROR_TITLES: Record<CameraErrorKind, string> = {
+  'permission-denied': 'Camera permission blocked',
+  'not-found': 'No camera found',
+  'in-use': 'Camera is busy',
+  'insecure-context': 'HTTPS required for camera',
+  unsupported: 'Camera unavailable',
+  unknown: 'Unable to start camera',
+};
+
+export function getCameraErrorTitle(
+  kind: CameraErrorKind | null | undefined
+): string {
+  return kind ? CAMERA_ERROR_TITLES[kind] : CAMERA_ERROR_TITLES.unknown;
 }
 
 export interface CameraStreamOptions {
@@ -68,7 +82,6 @@ export function classifyCameraError(
   if (!isSecure) {
     return {
       kind: 'insecure-context',
-      title: 'HTTPS required for camera',
       message:
         'Browsers block camera access on insecure HTTP pages. Open Koma over HTTPS or localhost.',
     };
@@ -86,7 +99,6 @@ export function classifyCameraError(
   if (/not supported/i.test(rawMsg)) {
     return {
       kind: 'unsupported',
-      title: 'Camera unavailable',
       message:
         'Camera access is not supported in this browser. Try Chrome, Safari, or upload photos instead.',
     };
@@ -95,7 +107,6 @@ export function classifyCameraError(
   if (isPermissionDeniedError(err)) {
     return {
       kind: 'permission-denied',
-      title: 'Camera permission blocked',
       message:
         opts.fallbackMessage ||
         'Your browser blocked camera access for this site.',
@@ -105,7 +116,6 @@ export function classifyCameraError(
   if (NOT_FOUND_NAMES.has(name)) {
     return {
       kind: 'not-found',
-      title: 'No camera found',
       message:
         'No camera was detected on this device. Connect a webcam or upload photos instead.',
     };
@@ -114,7 +124,6 @@ export function classifyCameraError(
   if (IN_USE_NAMES.has(name)) {
     return {
       kind: 'in-use',
-      title: 'Camera is busy',
       message:
         'Another app or browser tab is using your camera. Close it and tap Retry Camera.',
     };
@@ -122,7 +131,6 @@ export function classifyCameraError(
 
   return {
     kind: 'unknown',
-    title: 'Unable to start camera',
     message:
       rawMsg ||
       opts.fallbackMessage ||

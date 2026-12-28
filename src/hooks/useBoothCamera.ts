@@ -54,6 +54,8 @@ export function useBoothCamera({
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [cameraErrorKind, setCameraErrorKind] =
     useState<CameraErrorKind | null>(null);
+  const cameraErrorKindRef = useRef<CameraErrorKind | null>(null);
+  cameraErrorKindRef.current = cameraErrorKind;
   const [retryBlockedCount, setRetryBlockedCount] = useState<number>(0);
   const [switchError, setSwitchError] = useState<string | null>(null);
 
@@ -114,17 +116,25 @@ export function useBoothCamera({
     };
   }, [enabled]);
 
-  // Auto-resume as soon as the user unblocks camera permission in the browser's site settings
+  // Auto-resume when permission transitions out of 'denied' (avoid firing on initial prompt -> granted)
   useEffect(() => {
     if (!enabled) return;
 
     let disposed = false;
     let permStatus: PermissionStatus | null = null;
+    let prevState: PermissionState | null = null;
 
     const handlePermissionChange = () => {
       if (disposed || !permStatus) return;
+      const nextState = permStatus.state;
+      const wasDenied =
+        prevState === 'denied' ||
+        cameraErrorKindRef.current === 'permission-denied';
+      prevState = nextState;
+
       if (
-        (permStatus.state === 'granted' || permStatus.state === 'prompt') &&
+        wasDenied &&
+        (nextState === 'granted' || nextState === 'prompt') &&
         !localStreamRef.current
       ) {
         setRequest((prev) => ({
@@ -139,6 +149,7 @@ export function useBoothCamera({
     void queryCameraPermission().then((status) => {
       if (disposed || !status) return;
       permStatus = status;
+      prevState = status.state;
       status.addEventListener?.('change', handlePermissionChange);
     });
 
@@ -158,12 +169,18 @@ export function useBoothCamera({
       return;
     }
 
+    let disposed = false;
+
     const handleVisibility = () => {
-      if (document.visibilityState !== 'visible' || localStreamRef.current) {
+      if (
+        disposed ||
+        document.visibilityState !== 'visible' ||
+        localStreamRef.current
+      ) {
         return;
       }
       void queryCameraPermission().then((status) => {
-        if (localStreamRef.current) return;
+        if (disposed || localStreamRef.current) return;
         // Only auto-retry if Permissions API is unavailable (Safari) or state is no longer denied
         if (!status || status.state !== 'denied') {
           setRequest((prev) => ({
@@ -178,6 +195,7 @@ export function useBoothCamera({
 
     document.addEventListener('visibilitychange', handleVisibility);
     return () => {
+      disposed = true;
       document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, [enabled, cameraErrorKind]);

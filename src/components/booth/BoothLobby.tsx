@@ -36,6 +36,7 @@ import {
 import { useLiveCanvasPreview } from '@/hooks/useBoothVision';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import {
+  getCameraErrorTitle,
   getCameraUnblockHint,
   type CameraErrorKind,
   type CameraFacingMode,
@@ -469,15 +470,7 @@ export function BoothLobby({
               <>
                 <div className="max-w-xs space-y-1">
                   <p className="text-sm font-semibold text-[#F5F5F7]">
-                    {cameraErrorKind === 'permission-denied'
-                      ? 'Camera permission blocked'
-                      : cameraErrorKind === 'not-found'
-                        ? 'No camera found'
-                        : cameraErrorKind === 'in-use'
-                          ? 'Camera is busy'
-                          : cameraErrorKind === 'insecure-context'
-                            ? 'HTTPS required for camera'
-                            : 'Camera unavailable'}
+                    {getCameraErrorTitle(cameraErrorKind)}
                   </p>
                   <p className="text-xs leading-relaxed text-[#F5F5F7]/80">
                     {cameraError}
