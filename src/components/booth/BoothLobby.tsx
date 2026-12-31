@@ -22,6 +22,7 @@ import {
   MicrophoneSlash,
   QrCode,
   Sparkle,
+  SpeakerHigh,
   UploadSimple,
   Users,
   X,
@@ -35,12 +36,14 @@ import {
 } from '@/components/ui/StudioPrimitives';
 import { useLiveCanvasPreview } from '@/hooks/useBoothVision';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
+import { useRemoteVideo } from '@/hooks/useRemoteVideo';
 import {
   getCameraErrorTitle,
   getCameraUnblockHint,
   type CameraErrorKind,
   type CameraFacingMode,
 } from '@/lib/camera';
+import type { RemoteVideoStatus } from '@/lib/webrtc';
 import {
   FACE_PROPS,
   POSE_GUIDES,
@@ -102,6 +105,8 @@ export interface BoothLobbyProps {
   me?: Participant | null;
   partner?: Participant | null;
   remoteStream?: MediaStream | null;
+  remoteVideoStatus?: RemoteVideoStatus;
+  onRetryPartnerVideo?: () => void;
   micEnabled?: boolean;
   onToggleMic?: () => void;
   onSwapSeats?: () => void;
@@ -153,13 +158,14 @@ export function BoothLobby({
   me,
   partner,
   remoteStream,
+  remoteVideoStatus = 'idle',
+  onRetryPartnerVideo,
   micEnabled = false,
   onToggleMic,
   onSwapSeats,
   onToggleReady,
 }: BoothLobbyProps) {
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
-  const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
   const liveCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const qrPopoverRef = useRef<HTMLDivElement | null>(null);
   const qrTriggerRef = useRef<HTMLButtonElement | null>(null);
@@ -273,17 +279,13 @@ export function BoothLobby({
     }
   }, [localStream, showLiveCanvas, mySeat]);
 
-  // Attach remote MediaStream in Duo mode
-  useEffect(() => {
-    const video = remoteVideoRef.current;
-    if (!video) return;
-    if (video.srcObject !== (remoteStream ?? null)) {
-      video.srcObject = remoteStream ?? null;
-    }
-    if (remoteStream) {
-      video.play().catch(() => {});
-    }
-  }, [remoteStream, mySeat]);
+  // Attach remote MediaStream in Duo mode with autoplay fallback
+  const {
+    videoRef: remoteVideoRef,
+    hasVideo: hasRemoteVideo,
+    audioBlocked: remoteAudioBlocked,
+    unmuteAudio: unmuteRemoteAudio,
+  } = useRemoteVideo(remoteStream, mySeat);
 
   // Unified live canvas preview loop for AI background cutout and/or AR face props
   useLiveCanvasPreview({
@@ -548,36 +550,71 @@ export function BoothLobby({
     const partnerLabel = partner?.city
       ? `${partner.name} · ${partner.city}`
       : (partner?.name ?? 'Partner');
+    const isVideoFailed = hasPartner && !hasRemoteVideo && remoteVideoStatus === 'failed';
 
     return (
       <div className="relative h-full w-full overflow-hidden bg-[#141417]">
-        {remoteStream ? (
+        {remoteStream && (
           <video
             ref={remoteVideoRef}
             autoPlay
             playsInline
-            className="h-full w-full object-cover"
+            className={
+              hasRemoteVideo
+                ? 'h-full w-full object-cover'
+                : 'pointer-events-none absolute inset-0 h-full w-full object-cover opacity-0'
+            }
             style={{
               transform: partner?.mirrored === false ? undefined : 'scaleX(-1)',
               filter: filterDef.cssFilter,
             }}
           />
-        ) : (
+        )}
+
+        {!hasRemoteVideo && (
           <div className="flex h-full w-full flex-col items-center justify-center gap-3 p-4 text-center text-[#F5F5F7]/85">
-            <div className="flex h-12 w-12 items-center justify-center rounded-full border border-white/15 bg-white/[0.05]">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full border border-white/15 bg-white/5">
               <Users size={20} weight="light" className="text-[#F25C4B]" />
             </div>
             <p className="font-display text-sm font-medium tracking-tight">
-              {hasPartner
-                ? `${partnerLabel} connecting video…`
-                : 'Waiting for partner…'}
+              {!hasPartner
+                ? 'Waiting for partner…'
+                : isVideoFailed
+                  ? 'Direct video blocked by network'
+                  : `${partnerLabel} connecting video…`}
             </p>
+            {isVideoFailed && (
+              <p className="max-w-xs text-xs leading-relaxed text-[#F5F5F7]/65">
+                Your networks may block direct video. Retry or switch to the same Wi-Fi.
+              </p>
+            )}
+            {isVideoFailed && onRetryPartnerVideo && (
+              <IslandButton
+                variant="coral"
+                size="sm"
+                onClick={onRetryPartnerVideo}
+                leadingIcon={<ArrowsClockwise size={14} weight="light" />}
+              >
+                Retry Video
+              </IslandButton>
+            )}
             {roomCode && !hasPartner && (
               <p className="font-mono text-[11px] tracking-[0.24em] text-[#F5F5F7]/55">
                 CODE {roomCode}
               </p>
             )}
           </div>
+        )}
+
+        {hasRemoteVideo && remoteAudioBlocked && (
+          <button
+            type="button"
+            onClick={unmuteRemoteAudio}
+            className="absolute right-2 bottom-10 z-10 inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-darkroom/90 px-3 py-1.5 font-mono text-[10px] font-medium tracking-[0.06em] text-[#F5F5F7] transition-colors duration-200 hover:bg-darkroom sm:right-3 sm:bottom-12"
+          >
+            <SpeakerHigh size={13} weight="light" className="text-[#F25C4B]" />
+            <span>Tap for audio</span>
+          </button>
         )}
 
         <div className="pointer-events-none absolute right-2 bottom-2 flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-full border border-white/12 bg-darkroom/90 px-2.5 py-0.5 font-mono text-[10px] font-medium tracking-[0.06em] text-[#F5F5F7] sm:right-3 sm:bottom-3 sm:max-w-[calc(100%-1.5rem)] sm:px-3 sm:py-1">

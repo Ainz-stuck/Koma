@@ -102,6 +102,8 @@ function DuoRoomInner() {
     partner,
     clockOffsetMs,
     remoteStream,
+    remoteVideoStatus,
+    retryPartnerVideo,
     micEnabled,
     toggleMic,
     countdownPlan,
@@ -333,14 +335,34 @@ function DuoRoomInner() {
   useEffect(() => {
     const audioEl = remoteAudioRef.current;
     if (!audioEl) return;
-    if (playHiddenRemoteAudio && remoteStream) {
-      if (audioEl.srcObject !== remoteStream) {
-        audioEl.srcObject = remoteStream;
+    if (!playHiddenRemoteAudio || !remoteStream) {
+      if (audioEl.srcObject) {
+        audioEl.srcObject = null;
       }
-      audioEl.play().catch(() => {});
-    } else if (audioEl.srcObject) {
-      audioEl.srcObject = null;
+      return;
     }
+
+    if (audioEl.srcObject !== remoteStream) {
+      audioEl.srcObject = remoteStream;
+    }
+
+    let cancelled = false;
+    const retryOnGesture = () => {
+      if (cancelled) return;
+      audioEl.play().catch(() => {});
+    };
+
+    audioEl.play().catch(() => {
+      if (cancelled) return;
+      window.addEventListener('pointerdown', retryOnGesture, { once: true });
+      window.addEventListener('keydown', retryOnGesture, { once: true });
+    });
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener('pointerdown', retryOnGesture);
+      window.removeEventListener('keydown', retryOnGesture);
+    };
   }, [playHiddenRemoteAudio, remoteStream, room?.phase]);
 
   // Clean up profile debounce on unmount (camera stream is torn down by useBoothCamera)
@@ -524,6 +546,8 @@ function DuoRoomInner() {
         me={me}
         partner={partner}
         remoteStream={remoteStream}
+        remoteVideoStatus={remoteVideoStatus}
+        onRetryPartnerVideo={retryPartnerVideo}
         micEnabled={micEnabled}
         onToggleMic={toggleMic}
         onSwapSeats={swapSeats}
@@ -541,6 +565,8 @@ function DuoRoomInner() {
         filterId={room.editor.filter}
         localStream={localStream}
         remoteStream={remoteStream}
+        remoteVideoStatus={remoteVideoStatus}
+        onRetryPartnerVideo={retryPartnerVideo}
         mirror={mirror}
         segmenter={segmenter}
         faceProp={faceProp}

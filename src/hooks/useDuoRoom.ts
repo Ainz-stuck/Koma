@@ -3,6 +3,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import {
+  buildIceServers,
+  buildLiveRemoteStream,
+  hasLiveVideoTrack,
+  hasUnsentLocalTrack,
+  isPolitePeer,
+  syncPeerTracks,
+  type PeerTrackRefs,
+  type RemoteVideoStatus,
+} from '@/lib/webrtc';
+import {
   applyEditorPatch,
   type BoothSettings,
   type ChatMessage,
@@ -16,7 +26,7 @@ import {
   type RoomState,
 } from '@/types/booth';
 
-export type { CountdownPlan };
+export type { CountdownPlan, RemoteVideoStatus };
 
 export interface UseDuoRoomReturn {
   connected: boolean;
@@ -27,6 +37,8 @@ export interface UseDuoRoomReturn {
   partner: Participant | null;
   clockOffsetMs: number;
   remoteStream: MediaStream | null;
+  remoteVideoStatus: RemoteVideoStatus;
+  retryPartnerVideo: () => void;
   micEnabled: boolean;
   toggleMic: () => void;
   countdownPlan: CountdownPlan | null;
@@ -175,23 +187,6 @@ function updateStoredHostRoomSettings(
   });
 }
 
-function buildIceServers(): RTCIceServer[] {
-  const servers: RTCIceServer[] = [{ urls: 'stun:stun.l.google.com:19302' }];
-  const turnUrl = process.env.NEXT_PUBLIC_TURN_URL;
-  if (turnUrl) {
-    servers.push({
-      urls: turnUrl,
-      ...(process.env.NEXT_PUBLIC_TURN_USERNAME
-        ? { username: process.env.NEXT_PUBLIC_TURN_USERNAME }
-        : {}),
-      ...(process.env.NEXT_PUBLIC_TURN_CREDENTIAL
-        ? { credential: process.env.NEXT_PUBLIC_TURN_CREDENTIAL }
-        : {}),
-    });
-  }
-  return servers;
-}
-
 function waitForSocketConnect(socket: Socket, timeoutMs = 8000): Promise<boolean> {
   if (socket.connected) return Promise.resolve(true);
   return new Promise((resolve) => {
@@ -217,6 +212,7 @@ export function useDuoRoom(): UseDuoRoomReturn {
   const [participantId, setParticipantId] = useState<string | null>(null);
   const [clockOffsetMs, setClockOffsetMs] = useState(0);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
+  const [iceFailed, setIceFailed] = useState(false);
   const [micEnabled, setMicEnabled] = useState(false);
   const [countdownPlan, setCountdownPlan] = useState<CountdownPlan | null>(null);
   const [partnerCursor, setPartnerCursor] = useState<PartnerCursor | null>(null);
@@ -231,16 +227,23 @@ export function useDuoRoom(): UseDuoRoomReturn {
   const activeCityRef = useRef<string | undefined>(undefined);
   const requestSeqRef = useRef(0);
 
-  // WebRTC state refs (polite-peer pattern: seat === 1 is polite)
+  // WebRTC state refs (deterministic polite-peer pattern keyed by participantId)
   const pcRef = useRef<RTCPeerConnection | null>(null);
-  const videoSenderRef = useRef<RTCRtpSender | null>(null);
-  const audioSenderRef = useRef<RTCRtpSender | null>(null);
+  const pcGenerationRef = useRef(0);
+  const trackRefs = useRef<PeerTrackRefs>({ videoSender: null, audioSender: null });
+  const remoteTracksRef = useRef<Map<string, MediaStreamTrack>>(new Map());
+  const remoteTrackCleanupsRef = useRef<Array<() => void>>([]);
   const localStreamRef = useRef<MediaStream | null>(null);
   const extraMicTrackRef = useRef<MediaStreamTrack | null>(null);
   const unmountedRef = useRef(false);
   const micEnabledRef = useRef(false);
   const makingOfferRef = useRef(false);
   const ignoreOfferRef = useRef(false);
+  const pendingNegotiationRef = useRef(false);
+  const autoIceRestartedRef = useRef(false);
+  const signalQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const disconnectTimerRef = useRef<number | null>(null);
+  const negotiationFallbackTimerRef = useRef<number | null>(null);
   const pendingIceRef = useRef<RTCIceCandidateInit[]>([]);
   const reactionTimersRef = useRef<Set<number>>(new Set());
 
@@ -253,11 +256,6 @@ export function useDuoRoom(): UseDuoRoomReturn {
     () => room?.participants.find((p) => p.id !== participantId) ?? null,
     [room, participantId]
   );
-
-  const isPoliteRef = useRef(false);
-  useEffect(() => {
-    isPoliteRef.current = me?.seat === 1;
-  }, [me?.seat]);
 
   useEffect(() => {
     roomRef.current = room;
@@ -313,13 +311,36 @@ export function useDuoRoom(): UseDuoRoomReturn {
 
   const peerPartnerIdRef = useRef<string | null>(null);
 
+  const clearWebRtcTimers = useCallback(() => {
+    if (disconnectTimerRef.current !== null) {
+      window.clearTimeout(disconnectTimerRef.current);
+      disconnectTimerRef.current = null;
+    }
+    if (negotiationFallbackTimerRef.current !== null) {
+      window.clearTimeout(negotiationFallbackTimerRef.current);
+      negotiationFallbackTimerRef.current = null;
+    }
+  }, []);
+
+  const clearRemoteTrackListeners = useCallback(() => {
+    for (const cleanup of remoteTrackCleanupsRef.current) {
+      cleanup();
+    }
+    remoteTrackCleanupsRef.current = [];
+    remoteTracksRef.current.clear();
+  }, []);
+
   const closePeerConnection = useCallback(() => {
+    pcGenerationRef.current += 1;
+    clearWebRtcTimers();
+    clearRemoteTrackListeners();
     if (pcRef.current) {
       try {
         pcRef.current.onicecandidate = null;
         pcRef.current.ontrack = null;
         pcRef.current.onnegotiationneeded = null;
         pcRef.current.onconnectionstatechange = null;
+        pcRef.current.oniceconnectionstatechange = null;
         pcRef.current.close();
       } catch {
         // Ignore teardown errors
@@ -327,13 +348,16 @@ export function useDuoRoom(): UseDuoRoomReturn {
       pcRef.current = null;
     }
     peerPartnerIdRef.current = null;
-    videoSenderRef.current = null;
-    audioSenderRef.current = null;
+    trackRefs.current = { videoSender: null, audioSender: null };
     pendingIceRef.current = [];
     makingOfferRef.current = false;
     ignoreOfferRef.current = false;
+    pendingNegotiationRef.current = false;
+    autoIceRestartedRef.current = false;
+    signalQueueRef.current = Promise.resolve();
     setRemoteStream(null);
-  }, []);
+    setIceFailed(false);
+  }, [clearRemoteTrackListeners, clearWebRtcTimers]);
 
   const resetRoomTransientState = useCallback(() => {
     for (const timer of reactionTimersRef.current) {
@@ -352,47 +376,118 @@ export function useDuoRoom(): UseDuoRoomReturn {
     setCountdownPlan(null);
   }, [closePeerConnection]);
 
-  const syncTracksToPeer = useCallback((pc: RTCPeerConnection, stream: MediaStream | null) => {
-    const videoTrack = stream?.getVideoTracks()[0] ?? null;
-    const audioTrack =
-      stream?.getAudioTracks()[0] ?? extraMicTrackRef.current ?? null;
-
-    if (audioTrack) {
-      audioTrack.enabled = micEnabledRef.current;
-    }
-
-    const findSender = (kind: 'video' | 'audio'): RTCRtpSender | null => {
-      const senders = pc.getSenders();
-      const byTrack = senders.find((s) => s.track?.kind === kind);
-      if (byTrack) return byTrack;
-      if (typeof pc.getTransceivers === 'function') {
-        const transceiver = pc
-          .getTransceivers()
-          .find((t) => t.receiver.track?.kind === kind);
-        if (transceiver?.sender) return transceiver.sender;
-      }
-      return null;
-    };
-
-    const videoSender = videoSenderRef.current ?? findSender('video');
-    if (videoSender) {
-      videoSenderRef.current = videoSender;
-      void videoSender.replaceTrack(videoTrack).catch(() => {});
-    } else if (videoTrack && stream) {
-      videoSenderRef.current = pc.addTrack(videoTrack, stream);
-    }
-
-    const audioSender = audioSenderRef.current ?? findSender('audio');
-    if (audioSender) {
-      audioSenderRef.current = audioSender;
-      void audioSender.replaceTrack(audioTrack).catch(() => {});
-    } else if (audioTrack) {
-      audioSenderRef.current = pc.addTrack(
-        audioTrack,
-        stream ?? new MediaStream([audioTrack])
-      );
-    }
+  const enqueuePcTask = useCallback((gen: number, task: () => Promise<void>) => {
+    signalQueueRef.current = signalQueueRef.current
+      .then(async () => {
+        if (unmountedRef.current || pcGenerationRef.current !== gen) return;
+        await task();
+      })
+      .catch(() => {
+        // Keep WebRTC queue alive across transient signaling races
+      });
   }, []);
+
+  const sendOfferNow = useCallback(
+    async (
+      pc: RTCPeerConnection,
+      gen: number,
+      options?: { iceRestart?: boolean; offerToReceive?: boolean }
+    ) => {
+      if (
+        unmountedRef.current ||
+        pcGenerationRef.current !== gen ||
+        pcRef.current !== pc ||
+        pc.signalingState === 'closed' ||
+        !socketRef.current ||
+        !activeCodeRef.current
+      ) {
+        return;
+      }
+      if (pc.signalingState !== 'stable' || makingOfferRef.current) {
+        pendingNegotiationRef.current = true;
+        return;
+      }
+
+      pendingNegotiationRef.current = false;
+      makingOfferRef.current = true;
+      try {
+        if (options?.iceRestart || options?.offerToReceive) {
+          const offer = await pc.createOffer({
+            ...(options.iceRestart ? { iceRestart: true } : {}),
+            ...(options.offerToReceive
+              ? { offerToReceiveVideo: true, offerToReceiveAudio: true }
+              : {}),
+          });
+          if (
+            pcGenerationRef.current !== gen ||
+            pcRef.current !== pc ||
+            pc.signalingState !== 'stable'
+          ) {
+            return;
+          }
+          await pc.setLocalDescription(offer);
+        } else {
+          await pc.setLocalDescription();
+        }
+        if (
+          pcGenerationRef.current === gen &&
+          pc.localDescription &&
+          socketRef.current &&
+          activeCodeRef.current
+        ) {
+          socketRef.current.emit('webrtc:signal', {
+            code: activeCodeRef.current,
+            type: 'offer',
+            data: pc.localDescription.toJSON(),
+          });
+        }
+      } catch {
+        // Glare or transient state mismatch; retried on next stable transition
+      } finally {
+        makingOfferRef.current = false;
+      }
+    },
+    []
+  );
+
+  const syncTracksToPeer = useCallback(
+    (pc: RTCPeerConnection, stream: MediaStream | null) => {
+      const { needsNegotiation } = syncPeerTracks(
+        pc,
+        stream,
+        trackRefs.current,
+        extraMicTrackRef.current,
+        micEnabledRef.current
+      );
+      if (!needsNegotiation) return;
+
+      if (pc.signalingState !== 'stable' || makingOfferRef.current) {
+        pendingNegotiationRef.current = true;
+        return;
+      }
+
+      // Browser normally fires onnegotiationneeded right away; keep a 60ms fallback
+      // in case upgrading recvonly -> sendrecv does not emit on a given WebKit/Chromium build.
+      const gen = pcGenerationRef.current;
+      if (negotiationFallbackTimerRef.current !== null) {
+        window.clearTimeout(negotiationFallbackTimerRef.current);
+      }
+      negotiationFallbackTimerRef.current = window.setTimeout(() => {
+        negotiationFallbackTimerRef.current = null;
+        if (
+          pcGenerationRef.current !== gen ||
+          pcRef.current !== pc ||
+          pc.signalingState !== 'stable' ||
+          makingOfferRef.current ||
+          !hasUnsentLocalTrack(pc)
+        ) {
+          return;
+        }
+        enqueuePcTask(gen, () => sendOfferNow(pc, gen));
+      }, 60);
+    },
+    [enqueuePcTask, sendOfferNow]
+  );
 
   const ensurePeerConnection = useCallback((): RTCPeerConnection | null => {
     if (typeof RTCPeerConnection === 'undefined') return null;
@@ -400,11 +495,34 @@ export function useDuoRoom(): UseDuoRoomReturn {
       return pcRef.current;
     }
 
+    clearWebRtcTimers();
+    clearRemoteTrackListeners();
+    const gen = ++pcGenerationRef.current;
     const pc = new RTCPeerConnection({ iceServers: buildIceServers() });
     pcRef.current = pc;
+    trackRefs.current = { videoSender: null, audioSender: null };
+    pendingIceRef.current = [];
+    makingOfferRef.current = false;
+    ignoreOfferRef.current = false;
+    pendingNegotiationRef.current = false;
+    autoIceRestartedRef.current = false;
+    signalQueueRef.current = Promise.resolve();
+    setIceFailed(false);
+
+    const publishRemoteTracks = () => {
+      if (pcGenerationRef.current !== gen) return;
+      setRemoteStream(buildLiveRemoteStream(remoteTracksRef.current.values()));
+    };
 
     pc.onicecandidate = (ev) => {
-      if (!ev.candidate || !socketRef.current || !activeCodeRef.current) return;
+      if (
+        pcGenerationRef.current !== gen ||
+        !ev.candidate ||
+        !socketRef.current ||
+        !activeCodeRef.current
+      ) {
+        return;
+      }
       socketRef.current.emit('webrtc:signal', {
         code: activeCodeRef.current,
         type: 'ice',
@@ -413,55 +531,114 @@ export function useDuoRoom(): UseDuoRoomReturn {
     };
 
     pc.ontrack = (ev) => {
-      const incoming = ev.streams[0];
-      if (incoming) {
-        setRemoteStream(incoming);
-      } else {
-        setRemoteStream((prev) => {
-          const next = new MediaStream(prev ? prev.getTracks() : []);
-          if (!next.getTracks().some((t) => t.id === ev.track.id)) {
-            next.addTrack(ev.track);
-          }
-          return next;
-        });
-      }
-    };
-
-    pc.onnegotiationneeded = async () => {
-      if (!socketRef.current || !activeCodeRef.current) return;
-      if (pc.signalingState !== 'stable') return;
-      try {
-        makingOfferRef.current = true;
-        await pc.setLocalDescription();
-        if (pc.localDescription) {
-          socketRef.current.emit('webrtc:signal', {
-            code: activeCodeRef.current,
-            type: 'offer',
-            data: pc.localDescription.toJSON(),
+      if (pcGenerationRef.current !== gen) return;
+      const incomingTracks = [
+        ...(ev.streams[0]?.getTracks() ?? []),
+        ev.track,
+      ];
+      for (const track of incomingTracks) {
+        if (track.readyState === 'ended') {
+          remoteTracksRef.current.delete(track.id);
+          continue;
+        }
+        if (!remoteTracksRef.current.has(track.id)) {
+          remoteTracksRef.current.set(track.id, track);
+          const onUnmute = () => publishRemoteTracks();
+          const onEnded = () => {
+            if (pcGenerationRef.current !== gen) return;
+            remoteTracksRef.current.delete(track.id);
+            publishRemoteTracks();
+          };
+          track.addEventListener('unmute', onUnmute);
+          track.addEventListener('ended', onEnded);
+          remoteTrackCleanupsRef.current.push(() => {
+            track.removeEventListener('unmute', onUnmute);
+            track.removeEventListener('ended', onEnded);
           });
         }
-      } catch {
-        // Glare or transient state mismatch; handled on next negotiation
-      } finally {
-        makingOfferRef.current = false;
+      }
+      publishRemoteTracks();
+    };
+
+    pc.onnegotiationneeded = () => {
+      if (pcGenerationRef.current !== gen) return;
+      if (pc.signalingState !== 'stable' || makingOfferRef.current) {
+        pendingNegotiationRef.current = true;
+        return;
+      }
+      enqueuePcTask(gen, () => sendOfferNow(pc, gen));
+    };
+
+    const handleConnectionHealth = () => {
+      if (pcGenerationRef.current !== gen) return;
+      const conn = pc.connectionState;
+      const ice = pc.iceConnectionState;
+
+      if (conn === 'connected' || ice === 'connected' || ice === 'completed') {
+        if (disconnectTimerRef.current !== null) {
+          window.clearTimeout(disconnectTimerRef.current);
+          disconnectTimerRef.current = null;
+        }
+        autoIceRestartedRef.current = false;
+        setIceFailed(false);
+        return;
+      }
+
+      if (conn === 'closed') {
+        setRemoteStream(null);
+        return;
+      }
+
+      if (conn === 'failed' || ice === 'failed') {
+        if (disconnectTimerRef.current !== null) {
+          window.clearTimeout(disconnectTimerRef.current);
+          disconnectTimerRef.current = null;
+        }
+        if (!autoIceRestartedRef.current) {
+          autoIceRestartedRef.current = true;
+          enqueuePcTask(gen, () => sendOfferNow(pc, gen, { iceRestart: true }));
+        } else {
+          setIceFailed(true);
+        }
+        return;
+      }
+
+      if (conn === 'disconnected' || ice === 'disconnected') {
+        if (disconnectTimerRef.current === null) {
+          disconnectTimerRef.current = window.setTimeout(() => {
+            disconnectTimerRef.current = null;
+            if (pcGenerationRef.current !== gen) return;
+            if (
+              pc.connectionState !== 'disconnected' &&
+              pc.iceConnectionState !== 'disconnected'
+            ) {
+              return;
+            }
+            if (!autoIceRestartedRef.current) {
+              autoIceRestartedRef.current = true;
+              enqueuePcTask(gen, () =>
+                sendOfferNow(pc, gen, { iceRestart: true })
+              );
+            } else {
+              setIceFailed(true);
+            }
+          }, 6000);
+        }
       }
     };
 
-    pc.onconnectionstatechange = () => {
-      if (pc.connectionState === 'failed') {
-        try {
-          pc.restartIce();
-        } catch {
-          // Ignore if unsupported
-        }
-      } else if (pc.connectionState === 'closed') {
-        setRemoteStream(null);
-      }
-    };
+    pc.onconnectionstatechange = handleConnectionHealth;
+    pc.oniceconnectionstatechange = handleConnectionHealth;
 
     syncTracksToPeer(pc, localStreamRef.current);
     return pc;
-  }, [syncTracksToPeer]);
+  }, [
+    clearRemoteTrackListeners,
+    clearWebRtcTimers,
+    enqueuePcTask,
+    sendOfferNow,
+    syncTracksToPeer,
+  ]);
 
   // Open or close RTCPeerConnection as partner connects/disconnects
   const partnerId = partner?.id ?? null;
@@ -483,31 +660,67 @@ export function useDuoRoom(): UseDuoRoomReturn {
     const pc = ensurePeerConnection();
     if (!pc) return;
 
-    // Impolite peer (seat 0) initiates an offer even when local camera isn't attached yet
-    if (me?.seat === 0 && !localStreamRef.current && pc.signalingState === 'stable') {
-      const triggerOffer = async () => {
-        if (!socketRef.current || !activeCodeRef.current) return;
-        try {
-          makingOfferRef.current = true;
-          const offer = await pc.createOffer({
-            offerToReceiveVideo: true,
-            offerToReceiveAudio: true,
-          });
-          await pc.setLocalDescription(offer);
-          socketRef.current.emit('webrtc:signal', {
-            code: activeCodeRef.current,
-            type: 'offer',
-            data: pc.localDescription?.toJSON() ?? offer,
-          });
-        } catch {
-          // Ignore negotiation race
-        } finally {
-          makingOfferRef.current = false;
-        }
-      };
-      void triggerOffer();
+    // Impolite peer initiates an offer even when local camera isn't attached yet
+    if (
+      !isPolitePeer(participantIdRef.current, partnerId) &&
+      !localStreamRef.current &&
+      pc.signalingState === 'stable'
+    ) {
+      const gen = pcGenerationRef.current;
+      enqueuePcTask(gen, () =>
+        sendOfferNow(pc, gen, { offerToReceive: true })
+      );
     }
-  }, [partnerId, partnerConnected, me?.seat, ensurePeerConnection, closePeerConnection]);
+  }, [
+    partnerId,
+    partnerConnected,
+    ensurePeerConnection,
+    closePeerConnection,
+    enqueuePcTask,
+    sendOfferNow,
+  ]);
+
+  const retryPartnerVideo = useCallback(() => {
+    const activePartnerId =
+      peerPartnerIdRef.current ?? (partner?.connected ? partner.id : null);
+    if (!activePartnerId || !partner?.connected) return;
+
+    setIceFailed(false);
+    autoIceRestartedRef.current = false;
+
+    const existing = pcRef.current;
+    if (
+      existing &&
+      existing.signalingState !== 'closed' &&
+      existing.connectionState !== 'failed' &&
+      existing.iceConnectionState !== 'failed'
+    ) {
+      const gen = pcGenerationRef.current;
+      enqueuePcTask(gen, () =>
+        sendOfferNow(existing, gen, {
+          iceRestart: true,
+          offerToReceive: !localStreamRef.current,
+        })
+      );
+      return;
+    }
+
+    closePeerConnection();
+    peerPartnerIdRef.current = activePartnerId;
+    const freshPc = ensurePeerConnection();
+    if (!freshPc) return;
+    const gen = pcGenerationRef.current;
+    enqueuePcTask(gen, () =>
+      sendOfferNow(freshPc, gen, { offerToReceive: !localStreamRef.current })
+    );
+  }, [
+    closePeerConnection,
+    enqueuePcTask,
+    ensurePeerConnection,
+    partner?.connected,
+    partner?.id,
+    sendOfferNow,
+  ]);
 
   // ─── SOCKET.IO CONNECTION & LISTENERS ───────────────────────────────────────
 
@@ -665,6 +878,14 @@ export function useDuoRoom(): UseDuoRoomReturn {
     };
 
     const onRoomState = (nextRoom: RoomState) => {
+      roomRef.current = nextRoom;
+      const myId = participantIdRef.current;
+      if (myId) {
+        const nextPartner = nextRoom.participants.find((p) => p.id !== myId);
+        if (nextPartner?.connected) {
+          peerPartnerIdRef.current = nextPartner.id;
+        }
+      }
       setRoom(nextRoom);
     };
 
@@ -746,65 +967,102 @@ export function useDuoRoom(): UseDuoRoomReturn {
       setMessages((prev) => [...prev, msg].slice(-MAX_MESSAGES));
     };
 
-    const onWebRtcSignal = async (payload: {
+    const onWebRtcSignal = (payload: {
       senderId: string;
       type: 'offer' | 'answer' | 'ice';
       data: RTCSessionDescriptionInit | RTCIceCandidateInit;
     }) => {
+      if (!peerPartnerIdRef.current && payload.senderId) {
+        peerPartnerIdRef.current = payload.senderId;
+      }
       const pc = ensurePeerConnection();
       if (!pc) return;
+      const gen = pcGenerationRef.current;
 
-      try {
-        if (payload.type === 'offer' || payload.type === 'answer') {
-          const desc = payload.data as RTCSessionDescriptionInit;
-          const offerCollision =
-            payload.type === 'offer' &&
-            (makingOfferRef.current || pc.signalingState !== 'stable');
+      enqueuePcTask(gen, async () => {
+        if (pcRef.current !== pc || pc.signalingState === 'closed') return;
+        try {
+          if (payload.type === 'offer' || payload.type === 'answer') {
+            const desc = payload.data as RTCSessionDescriptionInit;
+            const offerCollision =
+              payload.type === 'offer' &&
+              (makingOfferRef.current || pc.signalingState !== 'stable');
+            const polite = isPolitePeer(
+              participantIdRef.current,
+              peerPartnerIdRef.current || payload.senderId
+            );
 
-          ignoreOfferRef.current = !isPoliteRef.current && offerCollision;
-          if (ignoreOfferRef.current) return;
+            ignoreOfferRef.current = !polite && offerCollision;
+            if (ignoreOfferRef.current) return;
 
-          await pc.setRemoteDescription(desc);
-
-          // Flush buffered ICE candidates now that remote description is applied
-          if (pendingIceRef.current.length > 0) {
-            const queued = pendingIceRef.current.splice(0);
-            for (const candidate of queued) {
+            if (
+              payload.type === 'offer' &&
+              offerCollision &&
+              pc.signalingState === 'have-local-offer'
+            ) {
               try {
-                await pc.addIceCandidate(candidate);
+                await pc.setLocalDescription({ type: 'rollback' });
               } catch {
-                // Ignore stale ICE candidate
+                // Fall back to implicit rollback inside setRemoteDescription
+              }
+            }
+
+            await pc.setRemoteDescription(desc);
+            if (pcGenerationRef.current !== gen) return;
+
+            // Flush buffered ICE candidates now that remote description is applied
+            if (pendingIceRef.current.length > 0) {
+              const queued = pendingIceRef.current.splice(0);
+              for (const candidate of queued) {
+                try {
+                  await pc.addIceCandidate(candidate);
+                } catch {
+                  // Ignore stale ICE candidate
+                }
+              }
+            }
+
+            if (payload.type === 'offer') {
+              await pc.setLocalDescription();
+              if (
+                pcGenerationRef.current === gen &&
+                pc.localDescription &&
+                activeCodeRef.current
+              ) {
+                socket.emit('webrtc:signal', {
+                  code: activeCodeRef.current,
+                  type: 'answer',
+                  data: pc.localDescription.toJSON(),
+                });
+              }
+            }
+
+            // Flush any deferred negotiation or upgraded recvonly -> sendrecv tracks
+            if (
+              pcGenerationRef.current === gen &&
+              pc.signalingState === 'stable' &&
+              (pendingNegotiationRef.current || hasUnsentLocalTrack(pc))
+            ) {
+              await sendOfferNow(pc, gen);
+            }
+          } else if (payload.type === 'ice') {
+            const candidate = payload.data as RTCIceCandidateInit;
+            if (!pc.remoteDescription) {
+              pendingIceRef.current.push(candidate);
+              return;
+            }
+            try {
+              await pc.addIceCandidate(candidate);
+            } catch {
+              if (!ignoreOfferRef.current) {
+                // Ignore malformed/stale candidate
               }
             }
           }
-
-          if (payload.type === 'offer') {
-            await pc.setLocalDescription();
-            if (pc.localDescription && activeCodeRef.current) {
-              socket.emit('webrtc:signal', {
-                code: activeCodeRef.current,
-                type: 'answer',
-                data: pc.localDescription.toJSON(),
-              });
-            }
-          }
-        } else if (payload.type === 'ice') {
-          const candidate = payload.data as RTCIceCandidateInit;
-          if (!pc.remoteDescription) {
-            pendingIceRef.current.push(candidate);
-            return;
-          }
-          try {
-            await pc.addIceCandidate(candidate);
-          } catch {
-            if (!ignoreOfferRef.current) {
-              // Ignore malformed/stale candidate
-            }
-          }
+        } catch {
+          // Keep WebRTC resilient to transient signaling races
         }
-      } catch {
-        // Keep WebRTC resilient to transient signaling races
-      }
+      });
     };
 
     socket.on('connect', onConnect);
@@ -843,9 +1101,11 @@ export function useDuoRoom(): UseDuoRoomReturn {
   }, [
     applyCountdownPlan,
     closePeerConnection,
+    enqueuePcTask,
     ensurePeerConnection,
     reopenHostRoom,
     resetRoomTransientState,
+    sendOfferNow,
     syncClock,
   ]);
 
@@ -1322,6 +1582,14 @@ export function useDuoRoom(): UseDuoRoomReturn {
     }
   }, [syncTracksToPeer]);
 
+  const remoteVideoStatus: RemoteVideoStatus = !partnerConnected
+    ? 'idle'
+    : iceFailed
+      ? 'failed'
+      : hasLiveVideoTrack(remoteStream)
+        ? 'connected'
+        : 'connecting';
+
   return {
     connected,
     error,
@@ -1331,6 +1599,8 @@ export function useDuoRoom(): UseDuoRoomReturn {
     partner,
     clockOffsetMs,
     remoteStream,
+    remoteVideoStatus,
+    retryPartnerVideo,
     micEnabled,
     toggleMic,
     countdownPlan,

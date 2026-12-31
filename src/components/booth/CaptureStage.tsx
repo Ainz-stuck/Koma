@@ -14,6 +14,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
+  ArrowsClockwise,
   ChatCircle,
   Check,
   CircleNotch,
@@ -22,6 +23,7 @@ import {
   MicrophoneSlash,
   PaperPlaneTilt,
   Sparkle,
+  SpeakerHigh,
   Trash,
   UploadSimple,
   X,
@@ -34,8 +36,10 @@ import {
   Reveal,
 } from '@/components/ui/StudioPrimitives';
 import { useLiveCanvasPreview } from '@/hooks/useBoothVision';
+import { useRemoteVideo } from '@/hooks/useRemoteVideo';
 import { captureFrameDataUrl, PreShutterBuffer } from '@/lib/camera';
 import type { FaceLandmarkerHandle } from '@/lib/faceProps';
+import type { RemoteVideoStatus } from '@/lib/webrtc';
 import {
   getBoothStyleById,
   getFilterById,
@@ -70,6 +74,8 @@ export interface CaptureStageProps {
   filterId?: FilterId;
   localStream?: MediaStream | null;
   remoteStream?: MediaStream | null;
+  remoteVideoStatus?: RemoteVideoStatus;
+  onRetryPartnerVideo?: () => void;
   mirror?: boolean;
   segmenter?: SelfieSegmenterHandle | null;
   faceProp?: FacePropId;
@@ -487,6 +493,8 @@ function CameraCaptureStage({
   filterId,
   localStream,
   remoteStream,
+  remoteVideoStatus = 'idle',
+  onRetryPartnerVideo,
   mirror = true,
   segmenter,
   faceProp = 'none',
@@ -507,7 +515,6 @@ function CameraCaptureStage({
   onCancel,
 }: CaptureStageProps) {
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
-  const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
   const liveCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const preBufferRef = useRef<PreShutterBuffer | null>(null);
   const clockOffsetRef = useRef(clockOffsetMs);
@@ -611,17 +618,13 @@ function CameraCaptureStage({
     }
   }, [localStream, useLiveCanvas, mySeat]);
 
-  // Attach remote camera stream in Duo mode
-  useEffect(() => {
-    const video = remoteVideoRef.current;
-    if (!video) return;
-    if (video.srcObject !== (remoteStream ?? null)) {
-      video.srcObject = remoteStream ?? null;
-    }
-    if (remoteStream) {
-      video.play().catch(() => {});
-    }
-  }, [remoteStream, mySeat]);
+  // Attach remote camera stream in Duo mode with autoplay fallback
+  const {
+    videoRef: remoteVideoRef,
+    hasVideo: hasRemoteVideo,
+    audioBlocked: remoteAudioBlocked,
+    unmuteAudio: unmuteRemoteAudio,
+  } = useRemoteVideo(remoteStream, mySeat);
 
   // Unified live canvas composition for AI virtual scene and/or AR face props
   useLiveCanvasPreview({
@@ -937,26 +940,64 @@ function CameraCaptureStage({
     </div>
   );
 
-  const renderRemoteCamera = () => (
-    <div className="relative h-full w-full overflow-hidden bg-[#141417]">
-      {remoteStream ? (
-        <video
-          ref={remoteVideoRef}
-          autoPlay
-          playsInline
-          className="h-full w-full object-cover"
-          style={{
-            transform: partner?.mirrored === false ? undefined : 'scaleX(-1)',
-            filter: activeFilter.cssFilter,
-          }}
-        />
-      ) : (
-        <div className="flex h-full w-full items-center justify-center font-mono text-xs text-[#F5F5F7]/55">
-          {partner?.name ?? 'Partner'} camera stream
-        </div>
-      )}
-    </div>
-  );
+  const renderRemoteCamera = () => {
+    const isVideoFailed =
+      Boolean(partner?.connected) &&
+      !hasRemoteVideo &&
+      remoteVideoStatus === 'failed';
+
+    return (
+      <div className="relative h-full w-full overflow-hidden bg-[#141417]">
+        {remoteStream && (
+          <video
+            ref={remoteVideoRef}
+            autoPlay
+            playsInline
+            className={
+              hasRemoteVideo
+                ? 'h-full w-full object-cover'
+                : 'pointer-events-none absolute inset-0 h-full w-full object-cover opacity-0'
+            }
+            style={{
+              transform: partner?.mirrored === false ? undefined : 'scaleX(-1)',
+              filter: activeFilter.cssFilter,
+            }}
+          />
+        )}
+
+        {!hasRemoteVideo && (
+          <div className="flex h-full w-full flex-col items-center justify-center gap-2.5 p-4 text-center font-mono text-xs text-[#F5F5F7]/65">
+            <span>
+              {isVideoFailed
+                ? 'Direct video blocked by network'
+                : `${partner?.name ?? 'Partner'} connecting video…`}
+            </span>
+            {isVideoFailed && onRetryPartnerVideo && (
+              <button
+                type="button"
+                onClick={onRetryPartnerVideo}
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 font-sans text-xs font-medium text-[#F5F5F7] transition-colors duration-200 hover:bg-white/20"
+              >
+                <ArrowsClockwise size={13} weight="light" />
+                <span>Retry Video</span>
+              </button>
+            )}
+          </div>
+        )}
+
+        {hasRemoteVideo && remoteAudioBlocked && (
+          <button
+            type="button"
+            onClick={unmuteRemoteAudio}
+            className="absolute right-2.5 bottom-2.5 z-10 inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-darkroom/90 px-3 py-1.5 font-mono text-[10px] font-medium tracking-[0.06em] text-[#F5F5F7] transition-colors duration-200 hover:bg-darkroom sm:right-3 sm:bottom-3"
+          >
+            <SpeakerHigh size={13} weight="light" className="text-[#F25C4B]" />
+            <span>Tap for audio</span>
+          </button>
+        )}
+      </div>
+    );
+  };
 
   const latestIncomingMsg = useMemo(() => {
     for (let i = messages.length - 1; i >= 0; i--) {
