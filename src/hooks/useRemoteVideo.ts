@@ -1,7 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { hasLiveVideoTrack } from '@/lib/webrtc';
+import {
+  hasLiveVideoTrack,
+  playRemoteVideoWithFallback,
+} from '@/lib/webrtc';
 
 /**
  * Attaches a remote WebRTC MediaStream to a <video> element with autoplay
@@ -36,39 +39,31 @@ export function useRemoteVideo(
 
     const tryPlay = () => {
       if (cancelled) return;
-      video.muted = false;
-      void video.play().then(
-        () => {
-          if (!cancelled) setAudioBlocked(false);
-        },
-        (err: unknown) => {
-          if (cancelled) return;
-          if (err instanceof DOMException && err.name === 'AbortError') return;
-          video.muted = true;
-          void video.play().then(
-            () => {
-              if (!cancelled) setAudioBlocked(true);
-            },
-            () => {
-              if (!cancelled) setAudioBlocked(true);
-            }
-          );
-        }
-      );
+      void playRemoteVideoWithFallback(video).then((outcome) => {
+        if (cancelled || outcome === 'aborted') return;
+        setAudioBlocked(outcome === 'muted');
+      });
     };
 
-    const onLoadedMetadata = () => {
-      if (video.paused) {
+    const retryIfPaused = () => {
+      if (!cancelled && video.paused) {
         tryPlay();
       }
     };
 
-    video.addEventListener('loadedmetadata', onLoadedMetadata);
+    video.addEventListener('loadedmetadata', retryIfPaused);
+    const tracks = remoteStream.getTracks();
+    for (const track of tracks) {
+      track.addEventListener('unmute', retryIfPaused);
+    }
     tryPlay();
 
     return () => {
       cancelled = true;
-      video.removeEventListener('loadedmetadata', onLoadedMetadata);
+      video.removeEventListener('loadedmetadata', retryIfPaused);
+      for (const track of tracks) {
+        track.removeEventListener('unmute', retryIfPaused);
+      }
     };
   }, [remoteStream, reattachKey]);
 

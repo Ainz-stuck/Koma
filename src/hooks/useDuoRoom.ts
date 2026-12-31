@@ -241,6 +241,7 @@ export function useDuoRoom(): UseDuoRoomReturn {
   const ignoreOfferRef = useRef(false);
   const pendingNegotiationRef = useRef(false);
   const autoIceRestartedRef = useRef(false);
+  const lastAutoRestartAtRef = useRef(0);
   const signalQueueRef = useRef<Promise<void>>(Promise.resolve());
   const disconnectTimerRef = useRef<number | null>(null);
   const negotiationFallbackTimerRef = useRef<number | null>(null);
@@ -311,6 +312,20 @@ export function useDuoRoom(): UseDuoRoomReturn {
 
   const peerPartnerIdRef = useRef<string | null>(null);
 
+  const syncRoomIdentityRefs = useCallback(
+    (nextRoom: RoomState, myId: string | null) => {
+      roomRef.current = nextRoom;
+      if (myId) {
+        participantIdRef.current = myId;
+        const nextPartner = nextRoom.participants.find((p) => p.id !== myId);
+        if (nextPartner?.connected) {
+          peerPartnerIdRef.current = nextPartner.id;
+        }
+      }
+    },
+    []
+  );
+
   const clearWebRtcTimers = useCallback(() => {
     if (disconnectTimerRef.current !== null) {
       window.clearTimeout(disconnectTimerRef.current);
@@ -354,6 +369,7 @@ export function useDuoRoom(): UseDuoRoomReturn {
     ignoreOfferRef.current = false;
     pendingNegotiationRef.current = false;
     autoIceRestartedRef.current = false;
+    lastAutoRestartAtRef.current = 0;
     signalQueueRef.current = Promise.resolve();
     setRemoteStream(null);
     setIceFailed(false);
@@ -506,6 +522,7 @@ export function useDuoRoom(): UseDuoRoomReturn {
     ignoreOfferRef.current = false;
     pendingNegotiationRef.current = false;
     autoIceRestartedRef.current = false;
+    lastAutoRestartAtRef.current = 0;
     signalQueueRef.current = Promise.resolve();
     setIceFailed(false);
 
@@ -543,16 +560,13 @@ export function useDuoRoom(): UseDuoRoomReturn {
         }
         if (!remoteTracksRef.current.has(track.id)) {
           remoteTracksRef.current.set(track.id, track);
-          const onUnmute = () => publishRemoteTracks();
           const onEnded = () => {
             if (pcGenerationRef.current !== gen) return;
             remoteTracksRef.current.delete(track.id);
             publishRemoteTracks();
           };
-          track.addEventListener('unmute', onUnmute);
           track.addEventListener('ended', onEnded);
           remoteTrackCleanupsRef.current.push(() => {
-            track.removeEventListener('unmute', onUnmute);
             track.removeEventListener('ended', onEnded);
           });
         }
@@ -580,6 +594,7 @@ export function useDuoRoom(): UseDuoRoomReturn {
           disconnectTimerRef.current = null;
         }
         autoIceRestartedRef.current = false;
+        lastAutoRestartAtRef.current = 0;
         setIceFailed(false);
         return;
       }
@@ -596,8 +611,10 @@ export function useDuoRoom(): UseDuoRoomReturn {
         }
         if (!autoIceRestartedRef.current) {
           autoIceRestartedRef.current = true;
+          lastAutoRestartAtRef.current = Date.now();
           enqueuePcTask(gen, () => sendOfferNow(pc, gen, { iceRestart: true }));
-        } else {
+        } else if (Date.now() - lastAutoRestartAtRef.current >= 3000) {
+          // Ignore paired iceConnectionState + connectionState 'failed' events from the same failure
           setIceFailed(true);
         }
         return;
@@ -616,6 +633,7 @@ export function useDuoRoom(): UseDuoRoomReturn {
             }
             if (!autoIceRestartedRef.current) {
               autoIceRestartedRef.current = true;
+              lastAutoRestartAtRef.current = Date.now();
               enqueuePcTask(gen, () =>
                 sendOfferNow(pc, gen, { iceRestart: true })
               );
@@ -687,14 +705,12 @@ export function useDuoRoom(): UseDuoRoomReturn {
 
     setIceFailed(false);
     autoIceRestartedRef.current = false;
+    lastAutoRestartAtRef.current = 0;
 
+    // WebRTC supports ICE restart directly on a 'failed' RTCPeerConnection,
+    // preserving SDP m-line order with the remote peer.
     const existing = pcRef.current;
-    if (
-      existing &&
-      existing.signalingState !== 'closed' &&
-      existing.connectionState !== 'failed' &&
-      existing.iceConnectionState !== 'failed'
-    ) {
+    if (existing && existing.signalingState !== 'closed') {
       const gen = pcGenerationRef.current;
       enqueuePcTask(gen, () =>
         sendOfferNow(existing, gen, {
@@ -709,10 +725,12 @@ export function useDuoRoom(): UseDuoRoomReturn {
     peerPartnerIdRef.current = activePartnerId;
     const freshPc = ensurePeerConnection();
     if (!freshPc) return;
-    const gen = pcGenerationRef.current;
-    enqueuePcTask(gen, () =>
-      sendOfferNow(freshPc, gen, { offerToReceive: !localStreamRef.current })
-    );
+    if (!localStreamRef.current) {
+      const gen = pcGenerationRef.current;
+      enqueuePcTask(gen, () =>
+        sendOfferNow(freshPc, gen, { offerToReceive: true })
+      );
+    }
   }, [
     closePeerConnection,
     enqueuePcTask,
@@ -754,7 +772,7 @@ export function useDuoRoom(): UseDuoRoomReturn {
             }
             if (reopened?.ok && reopened.room && reopened.participantId) {
               activeCodeRef.current = reopened.room.code;
-              participantIdRef.current = reopened.participantId;
+              syncRoomIdentityRefs(reopened.room, reopened.participantId);
               writeStoredParticipantId(reopened.room.code, reopened.participantId);
               writeStoredHostRoom(reopened.room.code, {
                 participantId: reopened.participantId,
@@ -782,7 +800,7 @@ export function useDuoRoom(): UseDuoRoomReturn {
           }
         );
       }),
-    [syncClock]
+    [syncClock, syncRoomIdentityRefs]
   );
 
   useEffect(() => {
@@ -829,6 +847,7 @@ export function useDuoRoom(): UseDuoRoomReturn {
               return;
             }
             if (ack?.ok && ack.room && ack.participantId) {
+              syncRoomIdentityRefs(ack.room, ack.participantId);
               writeStoredParticipantId(ack.room.code, ack.participantId);
               setParticipantId(ack.participantId);
               setRoom(ack.room);
@@ -878,14 +897,7 @@ export function useDuoRoom(): UseDuoRoomReturn {
     };
 
     const onRoomState = (nextRoom: RoomState) => {
-      roomRef.current = nextRoom;
-      const myId = participantIdRef.current;
-      if (myId) {
-        const nextPartner = nextRoom.participants.find((p) => p.id !== myId);
-        if (nextPartner?.connected) {
-          peerPartnerIdRef.current = nextPartner.id;
-        }
-      }
+      syncRoomIdentityRefs(nextRoom, participantIdRef.current);
       setRoom(nextRoom);
     };
 
@@ -1054,9 +1066,7 @@ export function useDuoRoom(): UseDuoRoomReturn {
             try {
               await pc.addIceCandidate(candidate);
             } catch {
-              if (!ignoreOfferRef.current) {
-                // Ignore malformed/stale candidate
-              }
+              // Ignore malformed/stale candidate
             }
           }
         } catch {
@@ -1107,6 +1117,7 @@ export function useDuoRoom(): UseDuoRoomReturn {
     resetRoomTransientState,
     sendOfferNow,
     syncClock,
+    syncRoomIdentityRefs,
   ]);
 
   // ─── ROOM & SESSION ACTIONS ─────────────────────────────────────────────────
@@ -1160,7 +1171,7 @@ export function useDuoRoom(): UseDuoRoomReturn {
             }
             if (ack?.ok && ack.room && ack.participantId) {
               activeCodeRef.current = ack.room.code;
-              participantIdRef.current = ack.participantId;
+              syncRoomIdentityRefs(ack.room, ack.participantId);
               writeStoredParticipantId(ack.room.code, ack.participantId);
               writeStoredHostRoom(ack.room.code, {
                 participantId: ack.participantId,
@@ -1183,7 +1194,7 @@ export function useDuoRoom(): UseDuoRoomReturn {
         );
       });
     },
-    [applyCountdownPlan, resetRoomTransientState, syncClock]
+    [applyCountdownPlan, resetRoomTransientState, syncClock, syncRoomIdentityRefs]
   );
 
   const joinRoom = useCallback(
@@ -1235,7 +1246,7 @@ export function useDuoRoom(): UseDuoRoomReturn {
             }
             if (ack?.ok && ack.room && ack.participantId) {
               activeCodeRef.current = ack.room.code;
-              participantIdRef.current = ack.participantId;
+              syncRoomIdentityRefs(ack.room, ack.participantId);
               writeStoredParticipantId(ack.room.code, ack.participantId);
               setParticipantId(ack.participantId);
               setRoom(ack.room);
@@ -1286,7 +1297,13 @@ export function useDuoRoom(): UseDuoRoomReturn {
         );
       });
     },
-    [applyCountdownPlan, reopenHostRoom, resetRoomTransientState, syncClock]
+    [
+      applyCountdownPlan,
+      reopenHostRoom,
+      resetRoomTransientState,
+      syncClock,
+      syncRoomIdentityRefs,
+    ]
   );
 
   const updateProfile = useCallback(

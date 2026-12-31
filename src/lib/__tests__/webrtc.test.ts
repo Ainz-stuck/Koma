@@ -5,6 +5,7 @@ import {
   hasLiveVideoTrack,
   hasUnsentLocalTrack,
   isPolitePeer,
+  playRemoteVideoWithFallback,
   syncPeerTracks,
   type PeerTrackRefs,
 } from '@/lib/webrtc';
@@ -163,6 +164,7 @@ describe('webrtc helpers', () => {
 
     expect(addTrack).not.toHaveBeenCalled();
     expect(videoTx.sender.replaceTrack).toHaveBeenCalledWith(backTrack);
+    expect(videoTx.sender.setStreams).not.toHaveBeenCalled();
     expect(videoTx.direction).toBe('sendrecv');
     expect(result.needsNegotiation).toBe(false);
     expect(hasUnsentLocalTrack(pc)).toBe(false);
@@ -268,5 +270,42 @@ describe('webrtc helpers', () => {
     } finally {
       globalThis.MediaStream = prevMediaStream;
     }
+  });
+
+  it('falls back to muted video playback on autoplay NotAllowedError and ignores AbortError', async () => {
+    const okVideo = {
+      muted: true,
+      play: vi.fn(async () => {}),
+    };
+    expect(await playRemoteVideoWithFallback(okVideo)).toBe('playing');
+    expect(okVideo.muted).toBe(false);
+
+    let attempts = 0;
+    const blockedVideo = {
+      muted: false,
+      play: vi.fn(async () => {
+        attempts += 1;
+        if (attempts === 1) {
+          throw Object.assign(new Error('Autoplay blocked'), {
+            name: 'NotAllowedError',
+          });
+        }
+      }),
+    };
+    expect(await playRemoteVideoWithFallback(blockedVideo)).toBe('muted');
+    expect(blockedVideo.muted).toBe(true);
+    expect(blockedVideo.play).toHaveBeenCalledTimes(2);
+
+    const abortedVideo = {
+      muted: false,
+      play: vi.fn(async () => {
+        throw Object.assign(new Error('Interrupted by new load'), {
+          name: 'AbortError',
+        });
+      }),
+    };
+    expect(await playRemoteVideoWithFallback(abortedVideo)).toBe('aborted');
+    expect(abortedVideo.muted).toBe(false);
+    expect(abortedVideo.play).toHaveBeenCalledTimes(1);
   });
 });

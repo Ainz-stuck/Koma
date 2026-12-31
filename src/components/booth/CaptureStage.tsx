@@ -985,7 +985,7 @@ function CameraCaptureStage({
           </div>
         )}
 
-        {hasRemoteVideo && remoteAudioBlocked && (
+        {Boolean(remoteStream) && remoteAudioBlocked && (
           <button
             type="button"
             onClick={unmuteRemoteAudio}

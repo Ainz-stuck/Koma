@@ -348,14 +348,16 @@ function DuoRoomInner() {
 
     let cancelled = false;
     const retryOnGesture = () => {
+      window.removeEventListener('pointerdown', retryOnGesture);
+      window.removeEventListener('keydown', retryOnGesture);
       if (cancelled) return;
       audioEl.play().catch(() => {});
     };
 
     audioEl.play().catch(() => {
       if (cancelled) return;
-      window.addEventListener('pointerdown', retryOnGesture, { once: true });
-      window.addEventListener('keydown', retryOnGesture, { once: true });
+      window.addEventListener('pointerdown', retryOnGesture);
+      window.addEventListener('keydown', retryOnGesture);
     });
 
     return () => {

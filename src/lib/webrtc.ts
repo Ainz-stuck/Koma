@@ -113,7 +113,12 @@ export function syncPeerTracks(
 
     if (sender) {
       void sender.replaceTrack(track).catch(() => {});
-      if (track) {
+      if (
+        track &&
+        transceiver &&
+        (transceiver.direction === 'recvonly' ||
+          transceiver.direction === 'inactive')
+      ) {
         if (typeof sender.setStreams === 'function') {
           const targetStream =
             stream ??
@@ -128,14 +133,8 @@ export function syncPeerTracks(
             }
           }
         }
-        if (
-          transceiver &&
-          (transceiver.direction === 'recvonly' ||
-            transceiver.direction === 'inactive')
-        ) {
-          transceiver.direction = 'sendrecv';
-          needsNegotiation = true;
-        }
+        transceiver.direction = 'sendrecv';
+        needsNegotiation = true;
       }
       return sender;
     }
@@ -203,4 +202,39 @@ export function hasLiveVideoTrack(
   return Boolean(
     stream?.getVideoTracks().some((t) => t.readyState === 'live')
   );
+}
+
+export interface PlayableVideoLike {
+  muted: boolean;
+  play: () => Promise<void>;
+}
+
+/**
+ * Attempt unmuted playback first; on browser autoplay block (e.g. NotAllowedError),
+ * fall back to muted playback so live video renders immediately without freezing.
+ */
+export async function playRemoteVideoWithFallback(
+  video: PlayableVideoLike
+): Promise<'playing' | 'muted' | 'aborted'> {
+  video.muted = false;
+  try {
+    await video.play();
+    return 'playing';
+  } catch (err: unknown) {
+    if (
+      err &&
+      typeof err === 'object' &&
+      'name' in err &&
+      (err as { name?: unknown }).name === 'AbortError'
+    ) {
+      return 'aborted';
+    }
+    video.muted = true;
+    try {
+      await video.play();
+    } catch {
+      // Leave muted so loadedmetadata / user tap can retry cleanly
+    }
+    return 'muted';
+  }
 }

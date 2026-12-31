@@ -606,7 +606,7 @@ export function BoothLobby({
           </div>
         )}
 
-        {hasRemoteVideo && remoteAudioBlocked && (
+        {Boolean(remoteStream) && remoteAudioBlocked && (
           <button
             type="button"
             onClick={unmuteRemoteAudio}
