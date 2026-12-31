@@ -71,10 +71,18 @@ export function isOriginAllowed(
   }
 }
 
+export function shouldTrustProxy(
+  env: Record<string, string | undefined> = process.env
+): boolean {
+  if (env.TRUST_PROXY === '1') return true;
+  if (env.TRUST_PROXY === '0') return false;
+  return Boolean(env.RAILWAY_ENVIRONMENT);
+}
+
 export function getSocketClientIp(
   headers: Record<string, string | string[] | undefined>,
   remoteAddress: string | undefined,
-  trustProxy = process.env.TRUST_PROXY === '1'
+  trustProxy = shouldTrustProxy()
 ): string {
   if (trustProxy) {
     const raw = headers['x-forwarded-for'];
@@ -87,6 +95,9 @@ export function getSocketClientIp(
       const rightmost = parts[parts.length - 1];
       if (rightmost) return rightmost;
     }
+    const rawReal = headers['x-real-ip'];
+    const realIp = (Array.isArray(rawReal) ? rawReal[rawReal.length - 1] : rawReal)?.trim();
+    if (realIp) return realIp;
   }
   return remoteAddress || 'unknown';
 }

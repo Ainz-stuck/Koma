@@ -4,6 +4,7 @@ import {
   saveShare,
   type CreateShareInput,
 } from '@/lib/shareStore';
+import { getSocketClientIp } from '@/server/socketHandlers';
 
 export const runtime = 'nodejs';
 
@@ -17,21 +18,13 @@ const uploadHits = new Map<string, number[]>();
 const globalUploadHits: number[] = [];
 
 function getClientKey(request: Request): string {
-  // Only trust proxy forwarding headers when explicitly deployed behind a reverse proxy.
-  if (process.env.TRUST_PROXY === '1') {
-    const forwarded = request.headers.get('x-forwarded-for');
-    if (forwarded) {
-      const parts = forwarded
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean);
-      const rightmost = parts[parts.length - 1];
-      if (rightmost) return rightmost;
-    }
-    const realIp = request.headers.get('x-real-ip')?.trim();
-    if (realIp) return realIp;
-  }
-  return request.headers.get('x-koma-client-ip')?.trim() || 'local';
+  return getSocketClientIp(
+    {
+      'x-forwarded-for': request.headers.get('x-forwarded-for') ?? undefined,
+      'x-real-ip': request.headers.get('x-real-ip') ?? undefined,
+    },
+    request.headers.get('x-koma-client-ip')?.trim() || 'local'
+  );
 }
 
 function allowUpload(clientKey: string): boolean {

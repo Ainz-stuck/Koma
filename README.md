@@ -48,8 +48,8 @@ All environment variables are optional—copy `.env.example` to `.env.local` if 
 | `KOMA_MAX_ROOM_SHOT_BYTES` | `209715200` | Total in-memory Duo shot byte cap across all rooms (~200 MB) |
 | `ALLOWED_ORIGIN` | *(same-origin)* | Optional comma-separated cross-origin URLs allowed for Socket.IO |
 | `NEXT_PUBLIC_SITE_URL` | `http://localhost:3000` | Public site URL used to build absolute OpenGraph / Twitter image URLs |
-| `TRUST_PROXY` | *(off)* | Set to `1` behind a reverse proxy to read client IP from `X-Forwarded-For` |
-| `NEXT_PUBLIC_TURN_URL` | *(STUN only)* | Optional TURN server URL for strict NAT/firewall networks |
+| `TRUST_PROXY` | *(auto on Railway, else off)* | Set to `1` behind any reverse proxy (Render/Fly/Nginx) to read real client IPs from `X-Forwarded-For`; set `0` to force off |
+| `NEXT_PUBLIC_TURN_URL` | *(STUN only)* | Optional comma-separated TURN server URL(s) for strict NAT/firewall networks |
 | `NEXT_PUBLIC_TURN_USERNAME` | — | Optional TURN username |
 | `NEXT_PUBLIC_TURN_CREDENTIAL` | — | Optional TURN credential |
 

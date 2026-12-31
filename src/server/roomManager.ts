@@ -742,13 +742,11 @@ export class RoomManager {
 
   swapSeats(code: string): RoomState | null {
     const entry = this.getInternal(code);
-    if (!entry) return null;
+    if (!entry || entry.state.phase !== 'lobby') return null;
 
     for (const p of entry.state.participants) {
       p.seat = p.seat === 0 ? 1 : 0;
-      if (entry.state.phase === 'lobby') {
-        p.ready = false;
-      }
+      p.ready = false;
     }
     entry.state.updatedAt = this.now();
     return entry.state;
@@ -759,7 +757,7 @@ export class RoomManager {
     patch: Partial<BoothSettings>
   ): RoomState | null {
     const entry = this.getInternal(code);
-    if (!entry) return null;
+    if (!entry || entry.state.phase !== 'lobby') return null;
 
     const sanitized = sanitizeBoothSettingsPatch(patch);
     const { state } = entry;

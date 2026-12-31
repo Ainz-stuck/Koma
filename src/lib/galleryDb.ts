@@ -31,6 +31,9 @@ function getDb(): Promise<IDBPDatabase<KomaFilmRollDB>> | null {
           store.createIndex('by-createdAt', 'createdAt');
         }
       },
+    }).catch((err) => {
+      dbPromise = null;
+      throw err;
     });
   }
   return dbPromise;

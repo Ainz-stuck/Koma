@@ -927,4 +927,22 @@ describe('RoomManager', () => {
       await fs.rm(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it('rejects swapSeats and updateSettings outside lobby so mid-shoot pairing stays intact', () => {
+    const rm = new RoomManager();
+    const room = rm.createRoom('h', 'Host', {
+      layout: 'polaroid-1x1',
+      captureMode: 'direct',
+    });
+    rm.joinRoom(room.code, 'g', 'Guest');
+    rm.setReady(room.code, 'h', true);
+    rm.setReady(room.code, 'g', true);
+    expect(rm.getRoom(room.code)?.phase).toBe('shooting');
+
+    // Mid-shoot seat swap and settings changes must be ignored
+    expect(rm.swapSeats(room.code)).toBeNull();
+    expect(rm.updateSettings(room.code, { layout: 'strip-1x4' })).toBeNull();
+    expect(rm.getRoom(room.code)?.participants.find((p) => p.id === 'h')?.seat).toBe(0);
+    expect(rm.getRoom(room.code)?.settings.layout).toBe('polaroid-1x1');
+  });
 });

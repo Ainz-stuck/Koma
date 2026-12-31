@@ -10,6 +10,7 @@ import {
   isNewSocketSessionRequest,
   isOriginAllowed,
   normalizeAllowedOrigins,
+  shouldTrustProxy,
 } from '@/server/socketHandlers';
 import type { PartnerCursor, RoomState } from '@/types/booth';
 
@@ -535,6 +536,16 @@ describe('attachSocketHandlers', () => {
     expect(
       getSocketClientIp({ 'x-forwarded-for': '1.2.3.4, 5.6.7.8' }, '127.0.0.1', true)
     ).toBe('5.6.7.8');
+    expect(
+      getSocketClientIp({ 'x-real-ip': '9.9.9.9' }, '127.0.0.1', true)
+    ).toBe('9.9.9.9');
+
+    expect(shouldTrustProxy({})).toBe(false);
+    expect(shouldTrustProxy({ TRUST_PROXY: '1' })).toBe(true);
+    expect(shouldTrustProxy({ RAILWAY_ENVIRONMENT: 'production' })).toBe(true);
+    expect(
+      shouldTrustProxy({ RAILWAY_ENVIRONMENT: 'production', TRUST_PROXY: '0' })
+    ).toBe(false);
 
     expect(isNewSocketSessionRequest('/socket.io/?EIO=4&transport=polling')).toBe(true);
     expect(

@@ -213,6 +213,7 @@ export function useDuoRoom(): UseDuoRoomReturn {
   const [clockOffsetMs, setClockOffsetMs] = useState(0);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
   const [iceFailed, setIceFailed] = useState(false);
+  const [sessionEpoch, setSessionEpoch] = useState(0);
   const [micEnabled, setMicEnabled] = useState(false);
   const [countdownPlan, setCountdownPlan] = useState<CountdownPlan | null>(null);
   const [partnerCursor, setPartnerCursor] = useState<PartnerCursor | null>(null);
@@ -663,7 +664,7 @@ export function useDuoRoom(): UseDuoRoomReturn {
   const partnerConnected = Boolean(partner?.connected);
 
   useEffect(() => {
-    if (!partnerId || !partnerConnected) {
+    if (!connected || !partnerId || !partnerConnected) {
       closePeerConnection();
       setPartnerCursor(null);
       return;
@@ -690,8 +691,10 @@ export function useDuoRoom(): UseDuoRoomReturn {
       );
     }
   }, [
+    connected,
     partnerId,
     partnerConnected,
+    sessionEpoch,
     ensurePeerConnection,
     closePeerConnection,
     enqueuePcTask,
@@ -707,30 +710,54 @@ export function useDuoRoom(): UseDuoRoomReturn {
     autoIceRestartedRef.current = false;
     lastAutoRestartAtRef.current = 0;
 
+    const rebuildPeerConnection = () => {
+      closePeerConnection();
+      peerPartnerIdRef.current = activePartnerId;
+      const freshPc = ensurePeerConnection();
+      if (!freshPc) return;
+      if (!localStreamRef.current) {
+        const freshGen = pcGenerationRef.current;
+        enqueuePcTask(freshGen, () =>
+          sendOfferNow(freshPc, freshGen, { offerToReceive: true })
+        );
+      }
+    };
+
     // WebRTC supports ICE restart directly on a 'failed' RTCPeerConnection,
     // preserving SDP m-line order with the remote peer.
     const existing = pcRef.current;
     if (existing && existing.signalingState !== 'closed') {
       const gen = pcGenerationRef.current;
-      enqueuePcTask(gen, () =>
-        sendOfferNow(existing, gen, {
+      enqueuePcTask(gen, async () => {
+        if (pcRef.current !== existing || existing.signalingState === 'closed') {
+          return;
+        }
+        // Unstick a wedged half-open offer (e.g. lost answer) before starting ICE restart
+        if (existing.signalingState !== 'stable') {
+          try {
+            await existing.setLocalDescription({ type: 'rollback' });
+          } catch {
+            rebuildPeerConnection();
+            return;
+          }
+          const currentPc = pcRef.current;
+          if (pcGenerationRef.current !== gen || currentPc !== existing) {
+            return;
+          }
+          if (currentPc.signalingState !== 'stable') {
+            rebuildPeerConnection();
+            return;
+          }
+        }
+        await sendOfferNow(existing, gen, {
           iceRestart: true,
           offerToReceive: !localStreamRef.current,
-        })
-      );
+        });
+      });
       return;
     }
 
-    closePeerConnection();
-    peerPartnerIdRef.current = activePartnerId;
-    const freshPc = ensurePeerConnection();
-    if (!freshPc) return;
-    if (!localStreamRef.current) {
-      const gen = pcGenerationRef.current;
-      enqueuePcTask(gen, () =>
-        sendOfferNow(freshPc, gen, { offerToReceive: true })
-      );
-    }
+    rebuildPeerConnection();
   }, [
     closePeerConnection,
     enqueuePcTask,
@@ -851,6 +878,7 @@ export function useDuoRoom(): UseDuoRoomReturn {
               writeStoredParticipantId(ack.room.code, ack.participantId);
               setParticipantId(ack.participantId);
               setRoom(ack.room);
+              setSessionEpoch((n) => n + 1);
               if (ack.countdown) {
                 applyCountdownPlan(ack.countdown);
               }
@@ -894,6 +922,9 @@ export function useDuoRoom(): UseDuoRoomReturn {
 
     const onDisconnect = () => {
       setConnected(false);
+      // Server immediately marks us disconnected so partner tears down their PC;
+      // close ours too so both sides rebuild cleanly on socket reconnect.
+      closePeerConnection();
     };
 
     const onRoomState = (nextRoom: RoomState) => {

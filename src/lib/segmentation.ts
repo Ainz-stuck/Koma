@@ -4,7 +4,7 @@ import type { SplitSceneId } from '@/types/booth';
 
 // shortcut: loads MediaPipe WASM runtime and selfie_segmenter float16 model from public CDNs;
 // upgrade to self-hosted /public/mediapipe assets for fully air-gapped deployments.
-const MEDIAPIPE_WASM_URL =
+export const MEDIAPIPE_WASM_URL =
   'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm';
 const SELFIE_SEGMENTER_MODEL_URL =
   'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite';

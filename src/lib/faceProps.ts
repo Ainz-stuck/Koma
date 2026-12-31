@@ -1,11 +1,10 @@
 import { computeCoverCrop, drawRoundedRectPath } from '@/lib/camera';
 import { drawFourPointStar } from '@/lib/presets';
+import { MEDIAPIPE_WASM_URL } from '@/lib/segmentation';
 import type { FacePropId, PoseGuideId } from '@/types/booth';
 
-// shortcut: loads MediaPipe WASM runtime and face_landmarker float16 model from public CDNs;
+// shortcut: loads MediaPipe face_landmarker float16 model from Google's public CDN;
 // upgrade to self-hosted /public/mediapipe assets for fully air-gapped deployments.
-const MEDIAPIPE_WASM_URL =
-  'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm';
 const FACE_LANDMARKER_MODEL_URL =
   'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
 
